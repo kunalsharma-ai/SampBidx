@@ -5,10 +5,11 @@ import { BookOpen, ChevronLeft, ChevronRight, MessageCircleQuestion, Pause, Play
 import type { SiteFrame, SiteHit } from "@sampbidx/core";
 import { api, post } from "@/lib/api";
 import { still } from "./motion";
-import { Icon, Points, Shot, SiteLink, Window } from "./parts";
+import { Device, Icon, Points, Shot, SiteLink } from "./parts";
+import { Turn } from "./Turn";
 
 /** True while the element is on the screen, so nothing moves or loads where nobody looks. */
-function useSeen<T extends Element>() {
+export function useSeen<T extends Element>() {
   const ref = useRef<T>(null), [seen, setSeen] = useState(false);
   useEffect(() => { const o = new IntersectionObserver(([e]) => setSeen(e.isIntersecting), { threshold: 0.35 }); if (ref.current) o.observe(ref.current); return () => o.disconnect(); }, []);
   return [ref, seen] as const;
@@ -18,21 +19,25 @@ function useSeen<T extends Element>() {
 export const tabKeys = (n: number, i: number, go: (i: number) => void) => (e: React.KeyboardEvent<HTMLElement>) => { const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]; if (!d) return; e.preventDefault(); const x = (i + d + n) % n; go(x); (e.currentTarget.querySelectorAll('[role="tab"]')[x] as HTMLElement | undefined)?.focus(); };
 
 export interface Step { key: string; title: string; text: string; points: string[]; icon: string; who: string; image: string }
-/** The way of a bid. Moves on by itself until somebody points at a step or chooses one. */
+/** The way of a bid as a line with stations. A ticket travels along it, and the screen changes at every stop. */
 export function Workflow({ steps }: { steps: Step[] }) {
-  const [i, setI] = useState(0), [mine, setMine] = useState(false), [ref, seen] = useSeen<HTMLDivElement>(), s = steps[Math.min(i, steps.length - 1)];
-  useEffect(() => { if (mine || !seen || still()) return; const t = setInterval(() => setI((x) => (x + 1) % steps.length), 3800); return () => clearInterval(t); }, [mine, seen, steps.length]);
+  const [i, setI] = useState(0), [run, setRun] = useState(true), [ref, seen] = useSeen<HTMLDivElement>(), rail = useRef<HTMLDivElement>(null), at = Math.min(i, steps.length - 1), s = steps[at];
+  useEffect(() => { if (!run || !seen || still()) return; const t = setTimeout(() => setI((i + 1) % steps.length), 5200); return () => clearTimeout(t); }, [run, seen, i, steps.length]);
+  useEffect(() => { const r = rail.current, b = r?.querySelectorAll<HTMLElement>('[role="tab"]')[at]; if (r && b && r.scrollWidth > r.clientWidth) r.scrollTo({ left: b.offsetLeft - r.clientWidth / 2 + b.offsetWidth / 2, behavior: still() ? "auto" : "smooth" }); }, [at]);
   if (!s) return null;
-  const pick = (n: number) => { setMine(true); setI(n); };
+  const pick = (n: number) => { setRun(false); setI(n); };
   return (
     <div className="s-flow" ref={ref}>
-      <div className="rail" role="tablist" aria-label="Steps of a bid" style={{ "--n": steps.length, "--at": i } as CSSProperties} onKeyDown={tabKeys(steps.length, i, pick)}>
-        <span className="line" aria-hidden><i /></span>
-        {steps.map((x, n) => <button key={x.key} id={`f-${x.key}`} type="button" role="tab" aria-selected={n === i} aria-controls="s-step" tabIndex={n === i ? 0 : -1} className={n < i ? "past" : ""} onClick={() => pick(n)} onPointerEnter={(e) => e.pointerType === "mouse" && pick(n)}><span className="dot"><Icon name={x.icon} /></span><span className="nm"><small>{n + 1}</small>{x.title}</span></button>)}
+      <div className="rail" ref={rail} style={{ "--n": steps.length, "--at": at } as CSSProperties}>
+        <span className="ticket" aria-hidden><b key={at}>Your bid</b></span>
+        <div role="tablist" aria-label="Steps of a bid" onKeyDown={tabKeys(steps.length, at, pick)}>
+          {steps.map((x, n) => <button key={x.key} id={`f-${x.key}`} type="button" role="tab" aria-selected={n === at} aria-controls="s-step" tabIndex={n === at ? 0 : -1} className={n < at ? "past" : ""} onClick={() => pick(n)}><span className="dot"><Icon name={x.icon} /></span><span className="nm">{x.title}</span></button>)}
+        </div>
       </div>
-      <div id="s-step" role="tabpanel" aria-labelledby={`f-${s.key}`} className="card">
-        <div className="txt" key={s.key}><span className="no">Step {i + 1} of {steps.length}</span><h3>{s.title}</h3><p>{s.text}</p><Points items={s.points} />{s.who && <p className="who">{s.who}</p>}</div>
-        <div className="pic" key={`${s.key}-p`}>{s.image && <Window title={s.title}><Shot src={s.image} alt={`${s.title}: the screen in SampBidx`} sizes="(max-width: 900px) 94vw, 620px" /></Window>}</div>
+      <div id="s-step" role="tabpanel" aria-labelledby={`f-${s.key}`} className="halt">
+        <div className="txt"><div className="swap" key={s.key}><span className="no">Step {at + 1} of {steps.length}</span><h3>{s.title}</h3><p>{s.text}</p><Points items={s.points} />{s.who && <p className="who">{s.who}</p>}</div>
+          <div className="nav"><button type="button" className="s-round" aria-label="Previous step" onClick={() => pick((at + steps.length - 1) % steps.length)}><ChevronLeft className="size-5" /></button><button type="button" className="s-round" aria-label={run ? "Stop" : "Go on by itself"} onClick={() => setRun(!run)}>{run ? <Pause className="size-5" /> : <Play className="size-5" />}</button><button type="button" className="s-round" aria-label="Next step" onClick={() => pick((at + 1) % steps.length)}><ChevronRight className="size-5" /></button></div></div>
+        {s.image && <Device src={s.image} alt={`${s.title}: the screen in SampBidx`}><Turn src={s.image} alt={`${s.title}: the screen in SampBidx`} sizes="(max-width: 1020px) 84vw, 700px" /></Device>}
       </div>
     </div>
   );

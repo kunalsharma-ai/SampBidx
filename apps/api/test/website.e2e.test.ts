@@ -42,7 +42,7 @@ describe("content that ships with SampBidx", () => {
     const keys = new Set(BUILT_IN.map((b) => b.key)), features = new Set((await prisma.feature.findMany()).map((f) => f.key));
     expect(keys.size).toBe(BUILT_IN.length);
     const slugs = new Set(BUILT_IN.map((b) => b.data.slug).filter(Boolean));
-    const pages = /^\/(features|solutions|about|book-a-demo|how-it-works|product-tour|pricing|faq|help|knowledge-base|updates|contact|login|signup(\/invite)?|privacy-policy|terms)?([?#].*)?$/;
+    const pages = /^\/(features|solutions|about|security|book-a-demo|how-it-works|product-tour|pricing|faq|help|knowledge-base|updates|contact|login|signup(\/invite)?|privacy-policy|terms)?([?#].*)?$/;
     for (const b of BUILT_IN) {
       for (const f of siteKind(b.kind)!.fields) {
         const v = b.data[f.key];

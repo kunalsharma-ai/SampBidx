@@ -10,7 +10,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ t
   const s = await sitePage("contact"), { forms, contact } = s.settings, first = String(topic ?? "").toUpperCase() as Topic, topics = (["SUPPORT", "SALES"] as const).filter((t) => forms[t.toLowerCase()] === true);
   const quick = s.entries.FAQ.filter((q) => q.data.home === true).slice(0, 5);
   return <>
-    <PageHero crumbs={[{ name: "Contact", path: "/contact" }]} title="Tell us what you need" text="Questions about SampBidx, technical support, or a plan that fits. A person reads every message." />
+    <PageHero tone={2} crumbs={[{ name: "Contact", path: "/contact" }]} title="Tell us what you need" text="Questions about SampBidx, technical support, or a plan that fits. A person reads every message." />
     <section className="s-sec first"><div className="s-wrap s-contact"><div className="box">{topics.length ? <EnquiryForm key={first} topics={[...topics]} first={first} files={forms.files === true} company={forms.company === true} phone={forms.phone === true} captcha={s.captcha} /> : <p>The contact form is closed at the moment.</p>}</div>
       <aside><ContactLines c={contact} title="Reach us" />
         {quick.length > 0 && openHref(s, "/faq") && <div><h2>Answered at once</h2>{quick.map((q) => <SiteLink key={q.key} href={`/faq#${q.key}`}>{text(q, "title")}</SiteLink>)}</div>}

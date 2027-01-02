@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import type { SiteStep } from "@sampbidx/core";
-import { Crumbs, Icon, JsonLd, Shot, SiteLink, Window } from "@/components/site/parts";
+import { Crumbs, Icon, JsonLd, SiteLink, Device } from "@/components/site/parts";
 import { Helpful } from "@/components/site/interactive";
 import { Rich, plain } from "@/components/site/Rich";
 import { entryMeta, getEntry, goneOrMoved, list, sitePage, siteUrl, text } from "@/lib/site";
@@ -21,9 +21,9 @@ export default async function Article({ params }: P) {
       <article>
         <Crumbs items={[{ name: "Knowledge base", path: "/knowledge-base" }, { name: text(a, "title"), path: `/knowledge-base/${slug}` }]} />
         <h1>{text(a, "title")}</h1><p className="lead">{text(a, "summary")}</p><p className="meta">{text(a, "role") && <span>For: {text(a, "role")}</span>}<span>Last updated <time dateTime={a.updated}>{day(a.updated)}</time></span></p>
-        {text(a, "image") && !steps.some((x) => x.image === text(a, "image")) && <Window><Shot src={text(a, "image")} alt={text(a, "title")} eager /></Window>}
+        {text(a, "image") && !steps.some((x) => x.image === text(a, "image")) && <Device kind="screen" src={text(a, "image")} alt={text(a, "title")} eager />}
         {text(a, "intro") && <Rich as="h2" text={text(a, "intro")} />}
-        {steps.length > 0 && <ol className="steps">{steps.map((x, i) => <li key={i}><h2>{x.title}</h2>{x.text && <Rich text={x.text} />}{x.image && <Window title={x.title}><Shot src={x.image} alt={`${x.title}: the screen in SampBidx`} /></Window>}</li>)}</ol>}
+        {steps.length > 0 && <ol className="steps">{steps.map((x, i) => <li key={i}><h2>{x.title}</h2>{x.text && <Rich text={x.text} />}{x.image && <Device kind="screen" src={x.image} alt={`${x.title}: the screen in SampBidx`} />}</li>)}</ol>}
         {text(a, "outro") && <div className="s-tip"><Rich as="h2" text={/^#{2,4} /.test(text(a, "outro")) ? text(a, "outro") : `### Good to know\n${text(a, "outro")}`} /></div>}
         <Helpful slug={slug} />
         {related.length > 0 && <div className="rel"><h2>Related articles</h2><div className="s-arts">{related.map((x) => <SiteLink key={x.key} href={`/knowledge-base/${text(x, "slug")}`}><b>{text(x, "title")}</b><span>{text(x, "summary")}</span></SiteLink>)}</div></div>}

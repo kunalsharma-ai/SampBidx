@@ -1,39 +1,64 @@
 "use client";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { ArrowRight, ChevronLeft, ChevronRight, Expand, X, ZoomIn, ZoomOut } from "lucide-react";
+import { ArrowRight, ChevronLeft, ChevronRight, Expand, Pause, Play, RotateCcw, X, ZoomIn, ZoomOut } from "lucide-react";
+import { Board, type Tone } from "./Board";
 import { still } from "./motion";
-import { tabKeys } from "./interactive";
-import { Crop, Icon, Points, Shot, SiteLink, Window } from "./parts";
+import { tabKeys, useSeen } from "./interactive";
+import { Device, Icon, Points, Shot, SiteLink } from "./parts";
+import { Turn } from "./Turn";
 
 export interface Screen { key: string; title: string; text: string; points: string[]; who: string; image: string; dark: string; tone: string }
 const altOf = (s: Pick<Screen, "title">) => `${s.title} in SampBidx, shown with an invented company`;
 
-/** The product at the top of the homepage. Three people, three start pages, the same records. */
-export function HeroStage({ screens }: { screens: (Screen & { role: string })[] }) {
-  const [i, setI] = useState(0), s = screens[i]; if (!s) return null;
+/** The opening. The laptop shows four parts of the product; with each one the room behind it turns into another colour. */
+export function Hero({ screens, children }: { screens: (Screen & { name: string })[]; children: ReactNode }) {
+  const [i, setI] = useState(0), [run, setRun] = useState(true), [ref, seen] = useSeen<HTMLDivElement>(), s = screens[i], many = screens.length > 1;
+  useEffect(() => { if (!run || !many || !seen || still()) return; const t = setTimeout(() => setI((i + 1) % screens.length), 5600); return () => clearTimeout(t); }, [run, seen, i, many, screens.length]);
+  const pick = (n: number) => { setRun(false); setI(n); }, tone = ((i % 4) + 1) as Tone;
   return (
-    <div className="s-stage" id="product">
-      {screens.length > 1 && <div className="roles" role="tablist" aria-label="Whose workspace" onKeyDown={tabKeys(screens.length, i, setI)}>{screens.map((x, n) => <button key={x.key} id={`r-${x.key}`} type="button" role="tab" aria-selected={n === i} aria-controls="s-role" tabIndex={n === i ? 0 : -1} onClick={() => setI(n)}>{x.role}</button>)}</div>}
-      <div id="s-role" role="tabpanel" aria-labelledby={`r-${s.key}`}><Window title={`SampBidx, ${s.title}`}><div key={s.key} className={i || screens.length < 2 ? "swap" : ""}><Shot src={s.image} dark={s.dark} alt={altOf(s)} eager={i === 0} sizes="(max-width: 1320px) 94vw, 1240px" /></div></Window></div>
-    </div>
+    <section className={`room r${tone} first s-hero`}>
+      <Board tone={tone} edge="bottom" />
+      <div className="s-wrap">
+        <div className="txt">{children}</div>
+        {s && <div className="s-stage" id="product" ref={ref} data-wave>
+          <div id="s-part" role={many ? "tabpanel" : undefined} aria-labelledby={many ? `h-${s.key}` : undefined}><Device src={s.image} alt={altOf(s)}><Turn src={s.image} dark={s.dark} alt={altOf(s)} eager sizes="(max-width: 1020px) 84vw, 760px" /></Device></div>
+          {many && <div className="picks"><div role="tablist" aria-label="Parts of SampBidx" onKeyDown={tabKeys(screens.length, i, pick)}>{screens.map((x, n) => <button key={x.key} id={`h-${x.key}`} type="button" role="tab" aria-selected={n === i} aria-controls="s-part" tabIndex={n === i ? 0 : -1} className={run && seen && n === i ? "run" : ""} onClick={() => pick(n)}>{x.name}</button>)}</div>
+            <button type="button" className="hold" aria-label={run ? "Stop changing the screens" : "Change the screens by themselves"} onClick={() => setRun(!run)}>{run ? <Pause aria-hidden /> : <Play aria-hidden />}</button></div>}
+        </div>}
+      </div>
+    </section>
   );
 }
 
-export interface Usp { key: string; title: string; text: string; problem: string; points: string[]; icon: string; image: string; x: number; y: number; zoom: number; href: string }
-/** The reasons as an index: one reads the list, and the screen beside it moves to the place that proves the point. */
-export function UspIndex({ items }: { items: Usp[] }) {
-  const [i, setI] = useState(0), cur = items[Math.max(0, i)];
-  return (
-    <div className="s-index">
-      <ul>{items.map((u, n) => (
-        <li key={u.key} className={n === i ? "on" : ""}>
-          <h3><button type="button" aria-expanded={n === i} aria-controls={`u-${u.key}`} onClick={() => setI(n)}><Icon name={u.icon} className="size-5" />{u.title}<i aria-hidden /></button></h3>
-          <div id={`u-${u.key}`} className="more" inert={n !== i}><div><p>{u.text}</p>{u.problem && <p className="why">{u.problem}</p>}<Points items={u.points} />{u.image && n === i && <div className="inline"><Crop src={u.image} x={u.x} y={u.y} zoom={Math.max(u.zoom, 190)} alt={`${u.title}: the screen in SampBidx`} /></div>}{u.href && <SiteLink href={u.href} className="s-go">Read more<span className="sr-only"> about {u.title}</span><ArrowRight className="size-4" aria-hidden /></SiteLink>}</div></div>
-        </li>))}</ul>
-      <div className="show" aria-hidden>{cur?.image && <Window title={cur.title}><div key={cur.key} className="swap"><Crop src={cur.image} x={cur.x} y={cur.y} zoom={cur.zoom} alt="" /></div></Window>}</div>
-    </div>
-  );
+/** A number that turns to its value like the board in a station. */
+export function Flap({ n }: { n: number }) {
+  const [v, setV] = useState(n), [ref, seen] = useSeen<HTMLSpanElement>(), ran = useRef(false);
+  useEffect(() => { if (!seen || ran.current) return; ran.current = true; if (still() || n < 2) return; let k = 0; const steps = Math.min(n, 16), t = setInterval(() => { k++; setV(Math.round(n * (1 - (1 - k / steps) ** 2))); if (k >= steps) clearInterval(t); }, 75); return () => clearInterval(t); }, [seen, n]);
+  return <span ref={ref} className="flap" aria-hidden>{String(v).padStart(String(n).length, "0").split("").map((c, k) => <b key={`${k}${c}`}>{c}</b>)}</span>;
+}
+
+export interface Usp { key: string; title: string; text: string; problem: string; points: string[]; icon: string; image: string; href: string }
+/** The reasons as a wall of tiles. Each one turns over and says what is behind it. */
+export function UspWall({ items }: { items: Usp[] }) {
+  const [on, setOn] = useState<string>(""), [big, setBig] = useState<Usp | null>(null), box = useRef<HTMLUListElement>(null);
+  const turn = (k: string) => { setOn(k); requestAnimationFrame(() => box.current?.querySelector<HTMLElement>(k ? `[data-k="${k}"] .back button` : `[data-k="${on}"] .front`)?.focus({ preventScroll: true })); };
+  return <>
+    <ul className="s-wall" ref={box}>{items.map((u, n) => { const open = on === u.key; return (
+      <li key={u.key} data-k={u.key} className={`c${(n % 4) + 1}${open ? " on" : ""}`}><div className="card3">
+        <h3><button type="button" className="front" aria-expanded={open} inert={open} onClick={() => turn(u.key)}><Icon name={u.icon} className="size-8" /><span>{u.title}</span><i aria-hidden>Turn over</i></button></h3>
+        <div className="back" inert={!open}><p>{u.text}</p>{u.problem && <p>{u.problem}</p>}<Points items={u.points} /><div className="end">{u.image && <button type="button" onClick={() => setBig(u)}><Expand aria-hidden />See the screen</button>}{u.href && <SiteLink href={u.href}>Read more<span className="sr-only"> about {u.title}</span><ArrowRight aria-hidden /></SiteLink>}<button type="button" className="again" aria-label={`Turn back: ${u.title}`} onClick={() => turn("")}><RotateCcw aria-hidden /></button></div></div>
+      </div></li>); })}</ul>
+    {big && <Large s={{ ...big, who: "", dark: "", tone: "" }} onClose={() => setBig(null)} />}
+  </>;
+}
+
+/** A laptop that holds two screens of one workspace, and the same workspace on a phone beside it. */
+export function Pair({ one, two, oneName, twoName, title }: { one: string; two: string; oneName: string; twoName: string; title: string }) {
+  const [b, setB] = useState(false), src = b && two ? two : one, name = b ? twoName : oneName, alt = `${title} in SampBidx: ${name}`;
+  return <div className="pair"><div><Device src={src} alt={alt} opens><Turn src={src} alt={alt} sizes="(max-width: 1020px) 84vw, 700px" /></Device>
+    {two && <div className="two" role="group" aria-label={`Screens of the ${title}`}><button type="button" aria-pressed={!b} onClick={() => setB(false)}>{oneName}</button><button type="button" aria-pressed={b} onClick={() => setB(true)}>{twoName}</button></div>}</div>
+    <Device kind="phone" src={one} alt={`The ${title} on a phone`} className="s-rise" /></div>;
 }
 
 /** The gallery of real screens. Each one stands on a ground of its own; a click opens it large. */
@@ -45,9 +70,9 @@ export function Gallery({ screens, inner }: { screens: Screen[]; /** On a page o
   const many = screens.length > 1;
   return (
     <div className="s-gallery" ref={box}>
-      <div className={`ground tone-${s.tone || "slate"}`} onPointerDown={(e) => { from.current = e.pointerType === "touch" ? e.clientX : null; }} onPointerUp={(e) => { const d = from.current === null ? 0 : e.clientX - from.current; from.current = null; if (Math.abs(d) > 60) pick(i + (d < 0 ? 1 : -1)); }}>
-        <div id="s-screen" role="tabpanel" aria-labelledby={`t-${s.key}`} key={s.key} className="swap">
-          <button type="button" className="pic" onClick={() => setBig(true)} aria-label={`${s.title}: Enlarge`}><Window title={s.title}><Shot src={s.image} dark={s.dark} alt={altOf(s)} sizes="(max-width: 1100px) 92vw, 980px" /></Window><span className="zoom"><Expand className="size-4" aria-hidden />Enlarge</span></button>
+      <div className={`ground tone-${s.tone || "slate"}`} data-wave onPointerDown={(e) => { from.current = e.pointerType === "touch" ? e.clientX : null; }} onPointerUp={(e) => { const d = from.current === null ? 0 : e.clientX - from.current; from.current = null; if (Math.abs(d) > 60) pick(i + (d < 0 ? 1 : -1)); }}>
+        <div id="s-screen" role="tabpanel" aria-labelledby={`t-${s.key}`}>
+          <button type="button" className="pic" onClick={() => setBig(true)} aria-label={`${s.title}: Enlarge`}><Device src={s.image} alt={altOf(s)}><Turn src={s.image} dark={s.dark} alt={altOf(s)} sizes="(max-width: 1100px) 84vw, 900px" /></Device></button>
         </div>
       </div>
       <div className="about" key={`${s.key}-t`}><div><h3>{s.title}</h3><p>{s.text}</p></div><div><Points items={s.points} />{s.who && <p className="who">Used by: {s.who}</p>}</div>

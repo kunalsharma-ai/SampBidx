@@ -10,7 +10,7 @@ import type { Level } from "@/lib/types";
 export interface Guest { /** First name for the greeting, null when none is known */ first: string | null; name: string; photo: string | null; role: string; place: string | null }
 interface Words { headline: string; message: string; recent: string[] }
 const media = (id: string) => `/api/auth/welcome/media/${id}`;
-const LEAVE = 620, /** Seconds of the opening film */ FILM = 3.5;
+const LEAVE = 620;
 
 /** The official logo, for light or dark ground. */
 function WelcomeLogo({ dark, plan }: { dark: boolean; plan?: WelcomePlan }) {
@@ -18,12 +18,17 @@ function WelcomeLogo({ dark, plan }: { dark: boolean; plan?: WelcomePlan }) {
   // eslint-disable-next-line @next/next/no-img-element
   return <img src={own ? media(own) : `/brand/sampbidx-logo-${dark ? "dark" : "light"}.svg`} alt="SampBidx" draggable={false} />;
 }
-/** The film runs so fast that its last picture, the requests in their places, stands when the greeting comes. */
-function Opening({ seconds, still }: { seconds: number; still: boolean }) {
-  const ref = useRef<HTMLVideoElement>(null);
-  useEffect(() => { const v = ref.current; if (!v || still) return; v.playbackRate = Math.min(2, Math.max(0.7, FILM / seconds)); void v.play().catch(() => undefined); }, [seconds, still]);
+/** The film takes two seconds: the screens come apart, and its last picture, a quiet room of tiles, stays behind the greeting. */
+function Opening({ still, onFree }: { still: boolean; /** The middle is clear, the logo may come */ onFree: () => void }) {
+  const ref = useRef<HTMLVideoElement>(null), [late, setLate] = useState(false), free = useRef(onFree); free.current = onFree;
+  useEffect(() => {
+    const v = ref.current; if (!v || still) return; v.playbackRate = 1.15; void v.play().catch(() => undefined);
+    // A film that is not far enough by then (slow line or device) gives way to its last picture
+    const t0 = performance.now(), t = setInterval(() => { if (v.currentTime >= 1.05) { clearInterval(t); free.current(); } else if (performance.now() - t0 > 1400) { clearInterval(t); setLate(true); free.current(); } }, 40);
+    return () => clearInterval(t);
+  }, [still]);
   // eslint-disable-next-line @next/next/no-img-element
-  return still ? <img src="/site/film/welcome-end.webp" alt="" className="wx-film" /> : <video ref={ref} className="wx-film" src="/site/film/welcome.mp4" poster="/site/film/welcome-start.webp" muted playsInline preload="auto" tabIndex={-1} />;
+  return still || late ? <img src="/site/film/welcome-end.webp" alt="" className="wx-film" /> : <video ref={ref} className="wx-film" src="/site/film/welcome.mp4" poster="/site/film/welcome-start.webp" muted playsInline preload="auto" tabIndex={-1} />;
 }
 
 /**
@@ -41,7 +46,7 @@ export function WelcomePlayer({ plan: given, guest, level, dark, event, short, c
   const stages = useMemo(() => (plan?.stages ?? []), [plan]), n = short || calm ? 0 : stages.length;
   const time = useMemo(() => welcomeTiming({ seconds: plan?.seconds ?? 5, mode: plan?.mode ?? "full" }, n, !!short), [plan, n, short]);
   /** -1 the logo, 0 to n-1 the steps, n the greeting */
-  const [act, setAct] = useState(-1), [leaving, setLeaving] = useState(false), ended = useRef(false), end = useRef(onEnd); end.current = onEnd;
+  const [act, setAct] = useState(-1), [leaving, setLeaving] = useState(false), [free, setFree] = useState(false), ended = useRef(false), end = useRef(onEnd); end.current = onEnd;
   const leave = useCallback(() => { if (ended.current) return; ended.current = true; setLeaving(true); setTimeout(() => end.current(), calm ? 0 : LEAVE); }, [calm]);
   const at = calm && plan ? n : act, started = useRef(0);
   useEffect(() => { started.current = performance.now(); }, []);
@@ -64,17 +69,17 @@ export function WelcomePlayer({ plan: given, guest, level, dark, event, short, c
   }, [leave]);
 
   const on = (k: keyof WelcomePlan["elements"]) => plan?.elements[k] !== false;
-  const scene = !plan || at < 0 ? "logo" : at < n ? "story" : "greet", ink = dark || !!event, /** Two arrangements take turns */ side = (words?.recent.length ?? 0) % 2 ? "left" : "low";
+  const scene = !plan || at < 0 ? "logo" : at < n ? "story" : "greet", film = on("film") && !!plan && !plan.media.background && !event, ink = dark || !!event || film, /** Two arrangements take turns */ side = (words?.recent.length ?? 0) % 2 ? "left" : "low";
   const lang = typeof document === "undefined" ? "en" : document.documentElement.lang || "en", d = now.current;
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone.replace("Calcutta", "Kolkata").replace("Saigon", "Ho_Chi_Minh").replace("Katmandu", "Kathmandu").split("/").pop()?.replace(/_/g, " ");
   const head = words ? nameParts(words.headline, guest?.first ?? null) : null, lead = head ? /^(.*?)(\s*)$/.exec(head.before)! : null;
-  const step = Math.min(Math.max(at, 0), Math.max(n - 1, 0)), film = on("film") && !plan?.media.background && !event;
+  const step = Math.min(Math.max(at, 0), Math.max(n - 1, 0));
 
   return (
-    <div ref={box} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Welcome to SampBidx" className={`greet-root wx${event ? " wx-fest" : ""}`} data-scene={scene} data-leaving={leaving || undefined} data-way={plan?.transition ?? "cinematic"} data-calm={calm || undefined}
+    <div ref={box} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Welcome to SampBidx" className={`greet-root wx${event ? " wx-fest" : ""}`} data-scene={scene} data-free={free || undefined} data-leaving={leaving || undefined} data-way={plan?.transition ?? "cinematic"} data-calm={calm || undefined}
       data-ink={ink ? "light" : "dark"} data-side={side} data-short={short || undefined} data-tint={level} style={{ ["--total" as string]: `${calm ? 4 : time.total}s`, ["--logo" as string]: `${time.logo}s` }}>
       <div className="wx-sky" aria-hidden>
-        {plan?.media.background ? <span className="wx-photo" style={{ backgroundImage: `url(${media(plan.media.background)})` }} /> : film && <Opening key={run} seconds={time.logo + n * time.step + 0.5} still={calm || !!short} />}
+        {plan?.media.background ? <span className="wx-photo" style={{ backgroundImage: `url(${media(plan.media.background)})` }} /> : film && <Opening key={run} still={calm || !!short} onFree={() => setFree(true)} />}
         {event && <><span className="fest-pattern" /><FestivalArtwork art={event.look.art} colors={event.look.colors} className="wx-art" /></>}
         <span className="wx-veil" />
       </div>

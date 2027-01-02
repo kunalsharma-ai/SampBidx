@@ -234,9 +234,9 @@
 .px[data-motion="off"] :is(*, *::before, *::after) { animation: none !important; transition: none !important; }
 .px[data-motion="off"] .px-burst i { display: none; }
 @media (prefers-reduced-motion: reduce) { .px .mv { animation: none !important; } .px-burst i { display: none; } }
-/* The look of the website: paper, ink and a still of the brand film. It is the original design of the sign-in page. */
+/* The look of the website: a room of tiles with the real application in it. It is the original design of the sign-in page. */
 .mk[data-art="film"]:not([data-event]) { --pr: 14px; --fr: 8px; } .mk[data-art="film"].mode-light:not([data-event]) { --bg: #fdfcfa; --text: #141a2b; --muted: #555d6e; --border: #e4dfd5; --fb: #c9c8c6; --ff: #fff; }
-.mk[data-art="film"] .mk-wash, .mk[data-art="film"] .mk-zone > * { display: none; } .mk.px[data-art="film"] .mk-zone { border-radius: 0; background: linear-gradient(transparent 45%, rgb(8 13 26 / .88)), #0d1424 url("/site/film/poster.webp") center / cover; }
+.mk[data-art="film"] .mk-wash, .mk[data-art="film"] .mk-zone > * { display: none; } .mk.px[data-art="film"] .mk-zone { border-radius: 0; background: linear-gradient(transparent 52%, rgb(16 20 92 / .8) 82%), #2430c4 url("/site/film/login.webp") center / cover; }
 .mk[data-art="film"]:not([data-event]) .px-panel { background: none; border: 0; box-shadow: none; } .mk[data-art="film"] .px-panel::before { display: none; } .mk[data-art="film"] .ab { font-weight: 600; background: var(--deep-1); box-shadow: none; } .mk[data-art="film"].mode-dark { --link: #fdba74; } .mk[data-art="film"].mode-dark .ab { color: #1d1206; background: #fb923c; } .mk[data-art="film"] .auth-chip { backdrop-filter: none; border-radius: 8px; background: var(--surface-solid); }
 .mk[data-art="film"] .px-words { align-self: end; } .mk[data-art="film"] :is(.px-words h2, .px-panel h1) { font-family: "Outfit Variable", ui-sans-serif, system-ui; font-weight: 480; letter-spacing: -.025em; } .mk[data-art="film"] .px-words h2 { font-size: clamp(2rem, 3.3vw, 3.3rem); }
 @media (min-width: 1024px) { .mk[data-art="film"] .px-hero { align-self: end; padding-bottom: 4vh; } } @media (max-width: 1023px) { .mk.px[data-art="film"] .mk-zone { display: none; } }

@@ -33,13 +33,13 @@ export function DemoForm({ captcha }: { captcha: Captcha | null }) {
     try { setDone(await post("/public/site/enquiries", { kind: "DEMO", ...f, subject: `Demo for ${f.company.trim()}`.slice(0, 160), timeZone: zone, page: path, ...visit(), took: Date.now() - start.current, captcha: human })); track("generate_lead", { kind: "DEMO" }); }
     catch (x) { setBad(Object.fromEntries(x instanceof ApiError ? x.fields.map((p) => [p.path.split(".")[0], p.message]) : [])); setError(x instanceof Error ? x.message : "Your request could not be sent. Please try again."); } finally { setBusy(false); }
   };
-  if (done) return <div ref={box} tabIndex={-1} className="s-form s-done" role="status" data-dock-away><CheckCircle2 aria-hidden /><h2>Your request has reached us</h2><p>You asked for <b>{nice(f.wishDate)}, {f.wishTime}</b>{zone && ` (${zone})`}. We write to <b>{f.email}</b> to confirm the time or to suggest another one.</p>{done.answerTime && <p>{done.answerTime}</p>}{done.ref && <p>Your reference is <b>{done.ref}</b>.</p>}</div>;
+  if (done) return <div ref={box} tabIndex={-1} className="s-form s-done" role="status"><CheckCircle2 aria-hidden /><h2>Your request has reached us</h2><p>You asked for <b>{nice(f.wishDate)}, {f.wishTime}</b>{zone && ` (${zone})`}. We write to <b>{f.email}</b> to confirm the time or to suggest another one.</p>{done.answerTime && <p>{done.answerTime}</p>}{done.ref && <p>Your reference is <b>{done.ref}</b>.</p>}</div>;
   const about = (k: Key) => ({ id: id + k, value: f[k], "aria-invalid": !!bad[k], "aria-describedby": bad[k] ? `${id + k}-e` : undefined, required: true, onChange: (e: { target: { value: string } }) => { setF({ ...f, [k]: e.target.value }); if (bad[k]) setBad({ ...bad, [k]: undefined }); } });
   const wrap = (k: Key, label: string, inner: React.ReactNode) => <div className="f"><label htmlFor={id + k}>{label}</label>{inner}{bad[k] && <em id={`${id + k}-e`}>{bad[k]}</em>}</div>;
   const field = (k: Key, label: string, type: string, auto: string) => wrap(k, label, <input type={type} autoComplete={auto} maxLength={k === "phone" ? 40 : 120} {...about(k)} />);
   const choose = (k: Key, label: string, first: string, l: readonly (readonly [string, string])[], auto = "off") => wrap(k, label, <select autoComplete={auto} {...about(k)}><option value="" disabled>{first}</option>{l.map(([v, n]) => <option key={v} value={v}>{n}</option>)}</select>);
   return (
-    <div ref={box} className="s-form" data-dock-away><form noValidate onSubmit={(e) => { e.preventDefault(); void send(); }}>
+    <div ref={box} className="s-form"><form noValidate onSubmit={(e) => { e.preventDefault(); void send(); }}>
       <div className="two">{field("name", "Full name", "text", "name")}{field("email", "Business e-mail", "email", "email")}</div>
       <div className="two">{field("company", "Company name", "text", "organization")}{field("phone", "Contact number", "tel", "tel")}</div>
       <div className="two">{choose("country", "Country", "Choose a country", NAMES.map((c) => [c.code, c.name]), "country")}{choose("industry", "Industry", "Choose an industry", DEMO_INDUSTRIES.map((x) => [x, x]))}</div>

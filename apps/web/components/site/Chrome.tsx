@@ -5,11 +5,12 @@ import { ArrowRight, Check, ChevronDown, Menu, Palette, X } from "lucide-react";
 import { api } from "@/lib/api";
 import { startFor } from "@/lib/routing";
 import type { Me } from "@/lib/types";
+import { glide } from "./Glide";
 import { Icon, SiteLink } from "./parts";
 import { SITE_LOOK } from "./theme";
 
 export interface NavLink { title: string; href: string; text?: string; icon?: string }
-export interface ThemeChoice { key: string; name: string; dark: boolean; c: readonly string[]; ground: string; line: string; btn: string; auth: string }
+export interface ThemeChoice { key: string; name: string; dark: boolean; c: readonly string[]; ground: string; line: string; btn: string; rooms: readonly string[]; auth: string }
 const root = () => document.querySelector<HTMLElement>(".site")!;
 
 /** Closes a menu on Escape and on a click elsewhere. */
@@ -28,7 +29,7 @@ export function LookPicker({ themes, first }: { themes: ThemeChoice[]; first: st
   // The early script has chosen already: the saved theme, or the one for dark devices
   useEffect(() => { setTheme(root().dataset.theme ?? first); }, [first]);
   const set = (t: ThemeChoice) => {
-    setTheme(t.key); const e = root(); e.dataset.theme = t.key; e.classList.toggle("mode-dark", t.dark); e.classList.toggle("mode-light", !t.dark);
+    setTheme(t.key); const e = root(); glide(() => { e.dataset.theme = t.key; e.classList.toggle("mode-dark", t.dark); e.classList.toggle("mode-light", !t.dark); });
     try {
       localStorage.setItem(SITE_LOOK, JSON.stringify({ theme: t.key }));
       // The sign-in pages follow, so the way into the workspace keeps its colours.
@@ -39,7 +40,7 @@ export function LookPicker({ themes, first }: { themes: ThemeChoice[]; first: st
     <div className="s-drop" ref={ref}>
       <button type="button" className="s-round" aria-label="Choose a theme" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)}><Palette className="size-[18px]" /></button>
       {open && <div className="s-pop look" role="dialog" aria-label="Choose a theme"><p className="lbl">Theme</p>
-        <div className="themes">{themes.map((t) => <button key={t.key} type="button" aria-pressed={theme === t.key} onClick={() => set(t)}><i style={{ background: t.ground, borderColor: t.line }}><u style={{ background: t.btn }} /><u style={{ background: t.c[1] }} /></i>{t.name}{theme === t.key && <Check className="size-4" aria-hidden />}</button>)}</div></div>}
+        <div className="themes">{themes.map((t) => <button key={t.key} type="button" aria-pressed={theme === t.key} onClick={() => set(t)}><i style={{ background: t.ground, borderColor: t.line }}><u style={{ background: t.rooms[0] }} /><u style={{ background: t.btn }} /></i>{t.name}{theme === t.key && <Check className="size-4" aria-hidden />}</button>)}</div></div>}
     </div>
   );
 }
@@ -78,7 +79,7 @@ export function Header({ logo, menu, resources, login, signup, demo, picker }: {
   const contact = menu.filter((m) => m.href.startsWith("/contact")), main = menu.filter((m) => !m.href.startsWith("/contact")), mark = (m: NavLink) => (here(m.href) ? (m.href.startsWith("/#") ? "location" : "page") : undefined);
   const item = (m: NavLink) => <SiteLink key={m.title + m.href} href={m.href} aria-current={mark(m)}>{m.title}</SiteLink>;
   return (
-    <header className={`s-header ${down ? "down" : ""}`}>
+    <header className={`s-header ${down || open ? "down" : ""}`}>
       <div className="s-wrap">
         <SiteLink href="/" className="logo" aria-label="SampBidx, home">{logo}</SiteLink>
         <nav aria-label="Main menu">
@@ -90,7 +91,7 @@ export function Header({ logo, menu, resources, login, signup, demo, picker }: {
         <div className="end">{picker}<span className="wide"><Entry login={login} signup={signup} demo={demo} /></span>
           <button type="button" className="s-round burger" aria-label={open ? "Close menu" : "Open menu"} aria-expanded={open} aria-controls="s-mobile" onClick={() => setOpen(!open)}>{open ? <X className="size-5" /> : <Menu className="size-5" />}</button></div>
       </div>
-      <div id="s-mobile" className={`s-mobile ${open ? "open" : ""}`} inert={!open} data-dock-away={open || undefined}><nav aria-label="Menu">
+      <div id="s-mobile" className={`s-mobile ${open ? "open" : ""}`} inert={!open}><nav aria-label="Menu">
         <SiteLink href="/" onClick={() => setOpen(false)}>Home</SiteLink>{menu.map((m) => <SiteLink key={m.title} href={m.href} aria-current={mark(m)} onClick={() => setOpen(false)}>{m.title}</SiteLink>)}
         {resources.length > 0 && <><p className="lbl">Help &amp; Support</p><div className="grid2">{resources.map((r) => <SiteLink key={r.title} href={r.href} onClick={() => setOpen(false)}><Icon name={r.icon ?? ""} />{r.title}</SiteLink>)}</div></>}
         <div className="cta"><Entry login={login} signup={signup} demo={demo} onGo={() => setOpen(false)} /></div></nav></div>

@@ -38,7 +38,7 @@ export function EnquiryForm({ topics, first, files: mayFiles, company, phone, ca
     <div className="f"><label htmlFor={id + k}>{label}{!o.need && <small>optional</small>}</label><input id={id + k} type={o.type ?? "text"} autoComplete={o.auto ?? "off"} value={f[k]} maxLength={160} required={o.need} aria-invalid={!!bad[k]} aria-describedby={bad[k] ? `${id + k}-e` : undefined} onChange={(e) => setF({ ...f, [k]: e.target.value })} />{bad[k] && <em id={`${id + k}-e`}>{bad[k]}</em>}</div>
   );
   return (
-    <div ref={box} className={`s-form ${compact ? "compact" : ""}`} data-dock-away={compact ? undefined : true}>
+    <div ref={box} className={`s-form ${compact ? "compact" : ""}`}>
       {topics.length > 1 && <div className="s-pills" role="group" aria-label="What is it about?">{topics.map((t) => <button key={t} type="button" aria-pressed={topic === t} onClick={() => change(t)}>{NAMES[t]}</button>)}</div>}
       <form noValidate onSubmit={(e) => { e.preventDefault(); void send(); }}>
         <div className="two">{field("name", "Name", { auto: "name", need: true })}{field("email", "E-mail", { type: "email", auto: "email", need: true })}</div>
