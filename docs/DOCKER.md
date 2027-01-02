@@ -74,3 +74,14 @@ docker compose -f docker-compose-prod.yml exec api node dist/cli/console-reset.j
 
 Without shell access, set `CONSOLE_RESET_TOKEN` in `.env` to any new value and run `docker compose -f docker-compose-prod.yml up -d api`;
 the new setup code is in `docker compose -f docker-compose-prod.yml logs api`.
+
+## Versions of Node.js, nginx and PostgreSQL
+
+They are set at the top of the `Dockerfile` as exact versions, so a build never uses an older image from its cache. Raise them when a security release appears: [nginx](https://nginx.org/en/security_advisories.html), [Node.js](https://nodejs.org/en/blog/vulnerability), [PostgreSQL](https://www.postgresql.org/support/security/). Stay on PostgreSQL 16: another main version cannot read the saved data without a migration.
+
+After a database that ran on a version before 16.16 starts with 16.16 for the first time, rebuild two indexes once. Older versions could damage indexes of this kind. No data is changed:
+
+```sql
+REINDEX INDEX CONCURRENTLY "EmailLog_starred_idx";
+REINDEX INDEX CONCURRENTLY "OnboardingSubmission_dupKeys_idx";
+```

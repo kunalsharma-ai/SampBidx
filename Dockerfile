@@ -7,9 +7,11 @@
 # No "# syntax=" line on purpose: Docker's built-in Dockerfile frontend is used,
 # so a build never has to pull docker/dockerfile from Docker Hub first.
 
-ARG NODE_VERSION=22
-ARG NGINX_VERSION=1.29
-ARG POSTGRES_VERSION=16
+# Exact versions, so that an older image in the cache of the build machine is never used.
+# Raise them when a security release appears: nginx.org/en/security_advisories.html, nodejs.org, postgresql.org/support/security
+ARG NODE_VERSION=22.24.0
+ARG NGINX_VERSION=1.30.9
+ARG POSTGRES_VERSION=16.16
 
 # ---------- base: Node + pnpm ----------
 FROM node:${NODE_VERSION}-alpine AS base
