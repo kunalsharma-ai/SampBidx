@@ -6,6 +6,7 @@ import { PrismaClient } from "@prisma/client";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { agent, CONSOLE_EMAIL, makeApp, resetDb, setupConsole, signIn } from "./helpers";
+import { FreeSignupService } from "../src/auth/free-signup.service";
 import { MEMORY_OUTBOX } from "../src/auth/mailer";
 import { COMPANY_REQUESTS } from "../src/company/company.controller";
 import type { Field, Scalar, Values } from "../src/masterconsole/kit";
@@ -173,6 +174,25 @@ describe("Changes", () => {
     const industry = (await find("catalogue", "Research")).id;
     await prisma.catalogueEntry.create({ data: { key: "own-service", kind: "SERVICE", name: "Own service", industryKeys: [industry], ownerTenantId: alpha, data: {} } });
     await applied("catalogue.publish", "own-service"); expect((await prisma.catalogueEntry.findUniqueOrThrow({ where: { key: "own-service" } })).ownerTenantId).toBeNull();
+  });
+
+  it("sends links again, switches people off and on, and changes banners, redirects and spam", async () => {
+    /** As if the last link had been sent a while ago */
+    const later = () => prisma.activationLink.updateMany({ data: { createdAt: new Date(Date.now() - 600_000) } });
+    const to = async (email: string, run: () => Promise<unknown>) => { await later(); MEMORY_OUTBOX.length = 0; await run(); expect(MEMORY_OUTBOX.map((x) => x.to)).toEqual([email]); };
+    const active = (await prisma.user.findFirstOrThrow({ where: { email: "owner@alpha.io" } })), waiting = await prisma.user.findFirstOrThrow({ where: { email: "owner@beta.io" } });
+    await to(active.email, () => applied("organisation.reset-password", alpha)); await to(active.email, () => applied("user.reset-password", active.id)); await to(waiting.email, () => applied("user.invite", waiting.id));
+    const member = await prisma.user.create({ data: { tenantId: alpha, email: "mia@alpha.io", name: "Mia Member", role: "MEMBER", passwordHash: "x", activatedAt: new Date() } });
+    for (const status of ["SUSPENDED", "ACTIVE"]) { await applied("user.status", member.id, { status }); expect((await find("users", "Mia Member")).fields.status).toBe(status === "ACTIVE" ? "Active" : "Suspended"); }
+    await prisma.siteEnquiry.create({ data: { kind: "CONTACT", name: "Sorted Out", email: "sorted@site.test", subject: "Hello", message: "Hello there", country: "IN", status: "SPAM" } });
+    await applied("spam.update", (await find("spam", "Sorted Out")).id, { status: "NEW" }); expect((await rows("enquiries")).some((r) => r.label.includes("Sorted Out"))).toBe(true);
+    const reg = await prisma.registration.create({ data: { ref: "R-self", requestedLevel: "super", email: "sela@self.test", name: "Sela Self", companyName: "Self Research", passwordHash: "x" } }); await app.get(FreeSignupService).open(reg);
+    await to("sela@self.test", () => applied("registration.welcome", reg.id));
+    for (const [kind, title] of [["banner", "Spring news"], ["redirect", "/old-page"]]) {
+      const pick = def("website.add").fields.find((x) => x.key === "kind")!.options!.find((o) => o.value.toLowerCase().startsWith(kind))!.value; await applied("website.add", null, { kind: pick, title });
+      const e = await find("website", title), type = e.commands.find((c) => c.startsWith("website.edit-"))!; expect(type).toBe(`website.edit-${kind}`);
+      const text = def(type).fields.find((x) => x.kind === "text" && x.key !== "title" && !form(type, e)[x.key])!; await applied(type, e.id, { ...form(type, e), [text.key]: "/new-page" }); expect(JSON.stringify(await find("website", title))).toContain("/new-page");
+    }
   });
 
   /**
