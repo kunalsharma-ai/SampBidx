@@ -52,7 +52,7 @@ export const SITE_KINDS: SiteKind[] = [
     f("title", "Title", "text", { required: true, max: 90 }), f("text", "What SampBidx does", "long", { required: true, max: 360 }), f("problem", "The problem it solves", "long", { max: 260 }), f("points", "Details", "words", { max: 6, hint: "One per line" }), ICON, f("image", "Screen", "image"),
     f("href", "Page that says more", "url"), NEEDS,
   ] },
-  { key: "WORKSPACE", one: "Workspace", many: "Workspaces", group: "content", title: "title", page: "/#workspaces", text: "The workspaces of SampBidx: what each person opens, sees and decides. Shown on the homepage.", fields: [
+  { key: "WORKSPACE", one: "Workspace", many: "Workspaces", group: "content", title: "title", page: "/#workspaces", text: "The workspaces of SampBidx: who works in them and what they see and decide. Shown on the homepage.", fields: [
     f("title", "Name", "text", { required: true, max: 80 }), f("type", "Who works in it", "choice", { required: true, choices: [["team", "Your own people"], ["outside", "Clients and vendors"]] }), f("who", "For whom", "text", { required: true, max: 80 }), f("text", "Description", "long", { required: true, max: 400 }),
     f("sees", "What one sees", "text", { max: 160 }), f("decides", "What one decides", "text", { max: 160 }), f("image", "Screen", "image"), f("second", "Second screen", "image", { hint: "Visitors switch between the two" }), f("secondName", "Name of the second screen", "text", { max: 40 }), NEEDS,
   ] },

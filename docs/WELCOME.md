@@ -1,6 +1,6 @@
 # Welcome experience
 
-What people see after signing in: the screens of the three workspaces come apart into tiles, as at the end of the brand film, the SampBidx logo appears in the quiet room behind them, then the personal greeting in the same room, and the scene opens into the workspace. It is calm, silent and about 5 seconds long.
+What people see after signing in: three screens of the application come apart into tiles, as at the end of the brand film, the SampBidx logo appears in the quiet room behind them, then the personal greeting in the same room, and the scene opens into the workspace. It is calm, silent and about 5 seconds long.
 
 ## What a person gets
 

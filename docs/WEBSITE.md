@@ -31,7 +31,7 @@ What this means in practice stands under [Search engines](#search-engines). A pa
 - Somebody who is signed in sees "Open workspace" instead of Login.
 - Texts are in English. The application keeps its six languages.
 
-- **Workspaces** (homepage, `/#workspaces`): Super, Bid Manager and Bid Executive Workspace with what each sees and decides, then the Client and Vendor Workspace. Entries of the kind *Workspaces* in the Console. In the application a Bid Manager has the role Admin and a Bid Executive the role Member.
+- **Workspaces** (homepage, `/#workspaces`): the workspace of the organisation with what its Super Admin sees and decides, then the Client and Vendor Workspace. Entries of the kind *Workspaces* in the Console. **Super Admin, Bid Manager (Admin) and Bid Executive (Member) are roles, not workspaces: never write "Super Workspace", "Bid Manager Workspace" or "Bid Executive Workspace". Only clients and vendors have workspaces of their own.** Their entries moved to the archive.
 
 ## Managing it: Console > Public website
 

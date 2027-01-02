@@ -65,7 +65,7 @@ export function Solutions({ s, items, short }: { s: SiteBundle; items: SiteItem[
   return <>
     <div className="s-slats">{ind.map((x, i) => <SiteLink key={x.key} href={go(x)} className={`c${(i % 4) + 1}`}><Icon name={text(x, "icon")} className="size-8" /><b>{text(x, "title")}</b><span><span>{text(x, "text")}</span><ArrowRight className="size-5" aria-hidden /></span></SiteLink>)}</div>
     {roles.length > 0 && (short ? <p className="s-also">And for the people behind the bids: {roles.map((x, i) => <span key={x.key}>{i > 0 && (i === roles.length - 1 ? " and " : ", ")}<SiteLink href={go(x)}>{text(x, "title")}</SiteLink></span>)}.</p>
-      : <div className="s-roles">{roles.map((x, i) => <article key={x.key} id={x.key} className={i % 2 ? "flip" : ""}><div><h2>{text(x, "title")}</h2><p>{text(x, "text")}</p><Points items={list(x, "points")} /></div>{text(x, "image") && <Device src={text(x, "image")} alt={`The workspace for ${text(x, "title")} in SampBidx`} sizes="(max-width: 900px) 84vw, 620px" opens />}</article>)}</div>)}
+      : <div className="s-roles">{roles.map((x, i) => <article key={x.key} id={x.key} className={i % 2 ? "flip" : ""}><div><h2>{text(x, "title")}</h2><p>{text(x, "text")}</p><Points items={list(x, "points")} /></div>{text(x, "image") && <Device src={text(x, "image")} alt={`The start page of ${text(x, "title")} in SampBidx`} sizes="(max-width: 900px) 84vw, 620px" opens />}</article>)}</div>)}
   </>;
 }
 /** Requests come in from SampForce and won bids go on to SampTrek. The line shows just that; all applications stand below it. */

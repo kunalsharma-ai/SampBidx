@@ -198,7 +198,7 @@ After a project, rate quality and punctuality. Together with response times this
 Vendors you work with often can get their own workspace, separated from everything else, where they find requests, orders and messages addressed to them.` },
   team: { slug: "team-management", headline: "Team management for Bid Managers and Bid Executives", related: ["solution-managers", "solution-executives", "solution-groups"], faqs: ["faq-assign", "faq-productivity", "faq-performance", "faq-pending"],
     focus: ["bid team management", "workload balancing", "bid assignment", "employee work status"], seoTitle: "Bid team management, workload and results", seoText: "Bid team management with clear owners, a live view of workload, targets and fair results that come from finished work, not from keystrokes.",
-    body: `### Three workspaces, one set of records
+    body: `### Three roles, one set of records
 A Super Admin sees the whole organisation. A Bid Manager sees the bids, approvals and deadlines of the team. A Bid Executive starts the day with their own work. They look at the same records, each with their own rights and their own start page.
 
 ### Give the work to somebody who has room
