@@ -28,7 +28,7 @@ function Body({ node, scope, onClose, onOpen }: { node: string; scope: Scope; on
   return (
     <>
       <header className="flex items-start gap-3 border-b p-5">
-        <span aria-hidden className="grid size-11 shrink-0 place-items-center rounded-2xl bg-[linear-gradient(135deg,var(--accent),var(--accent-2))] text-(--accent-ink)"><Icon className="size-5" /></span>
+        <span aria-hidden className="grid size-11 shrink-0 place-items-center rounded-2xl bg-(--accent) text-(--accent-ink)"><Icon className="size-5" /></span>
         <div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-1 text-xs muted"><span>{name}</span>{n.path.map((p) => <span key={p.key} className="flex items-center gap-1"><ChevronRight className="size-3 rtl:rotate-180" /><button type="button" className="hover:text-(--text) hover:underline" onClick={() => onOpen(p.key)}>{p.name}</button></span>)}</div><h2 className="mt-0.5 text-xl font-extrabold break-words">{n.name}</h2>{(n.description || typeof n.data.path === "string") && <p className="mt-1 text-sm muted">{n.description || <span data-no-translate>{String(n.data.path)}</span>}</p>}</div>
         <button type="button" aria-label="Close" onClick={onClose} className="rounded-full p-1.5 hover:bg-(--surface-2)"><X className="size-5" /></button>
       </header>

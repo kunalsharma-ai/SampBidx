@@ -8,7 +8,7 @@ import { Panel } from "@/components/features/DashboardBits";
 import { Recommendations, WidgetBoard, recommend, type Widget } from "@/components/features/WidgetBoard";
 import { FilterPanel, Metric, PeriodPicker, PriorityBadge, Countdown, hours } from "@/components/features/ops/bits";
 import { Cards, METRIC, Money, PATH, PerfTable, Timeline, Trend, Upcoming, useDash } from "@/components/features/ops/Dashboards";
-import { RoleScene, Stage, StageLink } from "@/components/roles";
+import { Stage, StageLink } from "@/components/roles";
 import { SECTIONS } from "@/lib/sections";
 import { canUse, useApi, useMe } from "@/lib/hooks";
 import { StartCard } from "../guide/Start";
@@ -41,15 +41,15 @@ export function AdminHome({ base }: { base: string }) {
       { id: "ops_monthly", title: "Monthly performance", span: "wide" as const, node: <Panel title="Monthly performance"><Trend d={d} /></Panel> },
     ] : []),
     ...(see("notifications") ? [{ id: "notes", title: "Notifications", span: "third" as const, node: <NotesPanel level="admin" take={5} /> }] : []),
-    ...(work ? [{ id: "ops_stages", title: "Open bids by stage", span: "wide" as const, node: <Panel title="Open bids by stage">{d.stages.length ? <ul className="grid gap-x-8 gap-y-2.5 @2xl:grid-cols-2">{d.stages.map((s) => <li key={s.key}><Link href={`${base}/rfqs?stage=${s.key}`} className="block hover:text-(--accent)"><span className="mb-1 flex justify-between text-sm"><span>{s.label}</span><b className="tabular-nums">{s.count}</b></span><span className="block h-2 overflow-hidden rounded-sm bg-(--surface-2)"><motion.span className="block h-full rounded-sm bg-[linear-gradient(90deg,var(--accent),var(--accent-2))]" initial={{ width: 0 }} animate={{ width: `${(s.count / Math.max(...d.stages.map((x) => x.count))) * 100}%` }} transition={{ duration: 0.7 }} /></span></Link></li>)}</ul> : <Empty icon={<Inbox className="size-6" />} title="No open bids" />}</Panel> }] : []),
+    ...(work ? [{ id: "ops_stages", title: "Open bids by stage", span: "wide" as const, node: <Panel title="Open bids by stage">{d.stages.length ? <ul className="grid gap-x-8 gap-y-2.5 @2xl:grid-cols-2">{d.stages.map((s) => <li key={s.key}><Link href={`${base}/rfqs?stage=${s.key}`} className="block hover:text-(--accent)"><span className="mb-1 flex justify-between text-sm"><span>{s.label}</span><b className="tabular-nums">{s.count}</b></span><span className="block h-2 overflow-hidden rounded-sm bg-(--surface-2)"><motion.span className="block h-full rounded-sm bg-(--accent)" initial={{ width: 0 }} animate={{ width: `${(s.count / Math.max(...d.stages.map((x) => x.count))) * 100}%` }} transition={{ duration: 0.7 }} /></span></Link></li>)}</ul> : <Empty icon={<Inbox className="size-6" />} title="No open bids" />}</Panel> }] : []),
     ...(work ? [{ id: "ops_activity", title: "Team activity", span: "wide" as const, node: <Panel title="Team activity"><Timeline d={{ ...d, activity: d.activity.slice(0, 8) }} base={base} /></Panel> }] : []),
     ...(see("rfq_assignment") && center?.rights.assign ? [{ id: "ops_assign", title: "New bids without a person", span: "third" as const, node: <Panel title="New bids without a person" action={link("/workload", "Allocate")}>{!center.assignments.length ? <Empty icon={<UserCheck />} title="Every new bid has a person" /> : <ul className="divide-y">{center.assignments.slice(0, 5).map((a) => <li key={a.id}><Link href={`${base}/rfqs/${a.id}`} className="block rounded-lg px-1 py-2 hover:bg-(--surface-2)"><span className="block truncate text-sm font-semibold" title={a.title} data-no-translate>{a.title}</span><span className="mt-1 flex flex-wrap items-center gap-2"><PriorityBadge p={a.priority} /><Countdown at={a.dueAt} /></span></Link></li>)}</ul>}</Panel> }] : []),
     { id: "ops_coord", title: "Coordination", span: "full", node: (
       <Panel title="Coordination"><div className="grid grid-cols-2 gap-3 @3xl:grid-cols-4">
-        {hub?.vendors && <HubTile className="hub-tile rounded-xl! min-h-32!" href={see("vendor_dashboard") ? `${base}/dashboards/vendors` : `${base}/vendors`} title="Vendor coordination" value={hub.requests ? hub.requests.waiting.toLocaleString(numLocale()) : hub.vendors.total.toLocaleString(numLocale())} line={hub.requests ? "price requests waiting for vendors" : "vendors in the directory"} section={SECTIONS.vendors} />}
-        {hub?.clients && <HubTile className="hub-tile rounded-xl! min-h-32!" href={`${base}/clients`} title="Clients" value={hub.clients.total.toLocaleString(numLocale())} line={<><b>{hub.clients.addedThisMonth}</b> <span>added this month</span></>} section={SECTIONS.clients} />}
-        {hub?.projects && <HubTile className="hub-tile rounded-xl! min-h-32!" href={`${base}/dashboards/projects`} title="Active projects" value={hub.projects.active.toLocaleString(numLocale())} line={hub.projects.late ? <><b>{hub.projects.late}</b> <span>past their end date</span></> : "none past its end date"} section={SECTIONS.projects} />}
-        {hub?.people && <HubTile className="hub-tile rounded-xl! min-h-32!" href={`${base}/people`} title="My team" value={hub.people.active.toLocaleString(numLocale())} line={hub.people.pending ? <><b>{hub.people.pending}</b> <span>waiting to activate</span></> : "active people"} section={SECTIONS.team} />}
+        {hub?.vendors && <HubTile className="hub-tile" href={see("vendor_dashboard") ? `${base}/dashboards/vendors` : `${base}/vendors`} title="Vendor coordination" value={hub.requests ? hub.requests.waiting.toLocaleString(numLocale()) : hub.vendors.total.toLocaleString(numLocale())} line={hub.requests ? "price requests waiting for vendors" : "vendors in the directory"} section={SECTIONS.vendors} />}
+        {hub?.clients && <HubTile className="hub-tile" href={`${base}/clients`} title="Clients" value={hub.clients.total.toLocaleString(numLocale())} line={<><b>{hub.clients.addedThisMonth}</b> <span>added this month</span></>} section={SECTIONS.clients} />}
+        {hub?.projects && <HubTile className="hub-tile" href={`${base}/dashboards/projects`} title="Active projects" value={hub.projects.active.toLocaleString(numLocale())} line={hub.projects.late ? <><b>{hub.projects.late}</b> <span>past their end date</span></> : "none past its end date"} section={SECTIONS.projects} />}
+        {hub?.people && <HubTile className="hub-tile" href={`${base}/people`} title="My team" value={hub.people.active.toLocaleString(numLocale())} line={hub.people.pending ? <><b>{hub.people.pending}</b> <span>waiting to activate</span></> : "active people"} section={SECTIONS.team} />}
         {!hub && [1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-32" />)}
       </div></Panel>
     ) },
@@ -62,24 +62,20 @@ export function AdminHome({ base }: { base: string }) {
   const waiting = d?.metrics.awaiting_approval?.value ?? 0;
   return (
     <div className="space-y-5">
-      <Stage role="admin" className="px-5 pb-5 pt-5 md:px-7">
-        <div className="grid grid-cols-1 items-center gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,300px)]">
-          <motion.div initial={{ opacity: 0, x: -22 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.4 }}>
+      <Stage className="px-5 py-5 md:px-7 md:py-6">
+        <motion.div initial={{ opacity: 0, x: -22 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.4 }}>
             <p className="stage-soft text-sm font-semibold"><span>{today()}</span></p>
-            <h1 className="mt-0.5 text-2xl font-extrabold leading-tight tracking-tight md:text-4xl"><span>{greeting()}</span>, <span data-no-translate>{me.name.split(" ")[0]}</span></h1>
+            <h1 className="mt-0.5 text-2xl font-extrabold leading-tight tracking-tight md:text-[2.1rem]"><span>{greeting()}</span>, <span data-no-translate>{me.name.split(" ")[0]}</span></h1>
             <p className="stage-soft mt-1.5 text-sm"><b data-no-translate>{me.team?.name ?? me.tenant?.name}</b> · <span>Live figures from your bids. Click any figure to open the list behind it.</span></p>
             <div className="mt-4 flex flex-wrap gap-2">{see("approvals") && <StageLink href={`${base}/approvals`} main icon={<CheckSquare className="size-4" />}><span>Approvals</span>{waiting > 0 && <span className="rounded-md bg-(--accent-3) px-1.5 text-xs text-white">{waiting}</span>}</StageLink>}{work && <StageLink href={`${base}/rfqs`} icon={<Inbox className="size-4" />}>Assigned bids</StageLink>}{see("bids", "edit") && <StageLink href={`${base}/bids/new`} icon={<CirclePlus className="size-4" />}>New bid</StageLink>}</div>
           </motion.div>
-          <RoleScene role="admin" className="-my-3 hidden lg:block" />
-        </div>
         {(!d || line.length > 0) && (
-          <div className="mt-4">
+          <div className="mt-5">
             <ol className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6">{!d ? LINE.map(([k]) => <li key={k} className="stage-tile h-[74px] rounded-lg" />) : line.map(([k, name], i) => (
               <motion.li key={k} initial={{ opacity: 0, x: -16 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.12 + i * 0.07 }}>
                 <Link href={href(k)} className={cx("stage-tile group flex h-full items-center gap-2 rounded-lg px-2.5 py-2.5", k === "awaiting_approval" && d.metrics[k].value > 0 && "bg-[color-mix(in_srgb,#ffb547_34%,transparent)]!")}><span className="shrink-0">{METRIC[k].icon}</span><span className="min-w-0 flex-1"><span className="stage-soft block text-xs font-semibold leading-tight">{name}</span><AnimatedNumber value={d.metrics[k].value} className="text-2xl font-extrabold leading-tight" /></span><ArrowRight className="hidden size-4 min-[480px]:max-xl:block 2xl:block shrink-0 opacity-50 transition group-hover:translate-x-1 group-hover:opacity-100 rtl:rotate-180" /></Link>
               </motion.li>
             ))}</ol>
-            <div className="belt mt-2.5" aria-hidden />
           </div>
         )}
       </Stage>

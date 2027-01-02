@@ -17,7 +17,7 @@ interface Person { id: string; name: string; title: string | null; role: Role; p
 interface Support { state: "OFF" | "PENDING" | "READY" | "FAILED"; message: string | null; allowed: boolean; canAdd: boolean; people: Person[]; supportEmail: string | null; oldTickets: number }
 const PATH = "/support/chat";
 
-const Face = ({ name }: { name: string }) => <span aria-hidden data-no-translate className="grid size-9 shrink-0 place-items-center rounded-full bg-[linear-gradient(135deg,var(--accent),var(--accent-2))] text-xs font-bold text-(--accent-ink)">{name.split(/\s+/).map((x) => x[0]).slice(0, 2).join("").toUpperCase()}</span>;
+const Face = ({ name }: { name: string }) => <span aria-hidden data-no-translate className="grid size-9 shrink-0 place-items-center rounded-full bg-(--accent) text-xs font-bold text-(--accent-ink)">{name.split(/\s+/).map((x) => x[0]).slice(0, 2).join("").toUpperCase()}</span>;
 const Archive = ({ href, text }: { href: string; text: string }) => (
   <div className="flex flex-wrap items-center gap-3 rounded-xl border border-dashed p-4 text-sm">
     <span className="min-w-52 flex-1"><b className="font-semibold">Earlier support tickets</b><span className="block muted">{text}</span></span>

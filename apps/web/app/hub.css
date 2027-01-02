@@ -27,9 +27,6 @@
 .mode-dark .hub-rules { --d1: #a7b8f0; --d2: #5ad0e4; }
 [data-look="theme"] .hub { --d1: var(--accent); --d2: var(--accent-2); --ink1: var(--hero-1); --ink2: var(--hero-2); }
 .hub { min-width: 0; }
-.hub-hero { box-shadow: 0 30px 60px -38px var(--ink1), inset 0 1px 0 rgba(255, 255, 255, 0.16); }
-.hub-hero::before { content: ""; position: absolute; inset: 0; z-index: -1; background: radial-gradient(46% 90% at 84% 8%, color-mix(in srgb, var(--glow) 34%, transparent), transparent 70%), radial-gradient(40% 80% at 8% 110%, color-mix(in srgb, var(--glow2) 24%, transparent), transparent 70%); }
-.hub-hero::after { content: ""; position: absolute; inset: 0; z-index: -1; opacity: 0.35; background-image: linear-gradient(rgba(255, 255, 255, 0.07) 1px, transparent 1px), linear-gradient(90deg, rgba(255, 255, 255, 0.07) 1px, transparent 1px); background-size: 34px 34px; mask-image: linear-gradient(200deg, #000, transparent 62%); }
 .hub-card { transition: transform 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease; }
 .hub-card:hover { transform: translateY(-3px); border-color: color-mix(in srgb, var(--d1) 55%, var(--border)); box-shadow: 0 24px 40px -30px color-mix(in srgb, var(--d1) 70%, transparent); }
 .hub-soft { background: color-mix(in oklab, var(--d1) 10%, transparent); color: var(--d1); }

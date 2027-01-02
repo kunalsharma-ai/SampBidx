@@ -123,8 +123,8 @@ function Ways({ o, mayImport, mayEdit, busy, sync, source, onSource }: { o?: Ove
   const s = o.sampforce, on = s?.status === "CONNECTED", [label, tone] = sampforceState(s?.status ?? "");
   return (
     <Stagger className="mb-6 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-      <Item><div className="relative flex h-full min-h-44 flex-col overflow-hidden rounded-(--radius) bg-[linear-gradient(140deg,var(--accent),var(--accent-2))] p-5 text-(--accent-ink) shadow-xl">
-        <span aria-hidden className="blob -end-8 -top-10 size-36 bg-white/40" /><span className="relative text-sm font-bold opacity-90">All clients</span><AnimatedNumber value={o.total} className="relative mt-1 text-5xl font-extrabold tracking-tight" />
+      <Item><div className="relative flex h-full min-h-44 flex-col overflow-hidden rounded-(--radius) bg-(--accent) p-5 text-(--accent-ink) shadow-xl">
+        <span className="relative text-sm font-bold opacity-90">All clients</span><AnimatedNumber value={o.total} className="relative mt-1 text-5xl font-extrabold tracking-tight" />
         <span className="relative mt-auto flex items-center gap-1.5 text-sm font-semibold"><CalendarPlus className="size-4" /><b className="tabular-nums">{o.addedThisMonth}</b><span>new this month</span></span>
       </div></Item>
       {s && <Way k="SAMPFORCE" Icon={Cloud} n={o.bySource.SAMPFORCE} on={source === "SAMPFORCE"} pick={onSource} state={<Badge tone={tone}>{on && s.sandbox ? "Test connection" : label}</Badge>}

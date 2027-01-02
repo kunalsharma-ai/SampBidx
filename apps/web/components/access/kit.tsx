@@ -103,7 +103,7 @@ export function Ring({ on, of, size = 44, color = "var(--accent)" }: { on: numbe
 }
 /** One small block per module: filled, half filled or empty. */
 export function ModuleDots({ s }: { s: Summary }) {
-  return <span className="flex flex-wrap gap-1">{s.modules.map((m) => <span key={m.key} title={`${m.name}: ${m.on} / ${m.of}`} className="h-2 w-5 overflow-hidden rounded-full bg-(--surface-2) ring-1 ring-(--border)"><motion.span className="block h-full rounded-full bg-[linear-gradient(90deg,var(--accent),var(--accent-2))]" initial={{ width: 0 }} animate={{ width: `${(m.on / m.of) * 100}%` }} transition={{ duration: 0.5 }} /></span>)}</span>;
+  return <span className="flex flex-wrap gap-1">{s.modules.map((m) => <span key={m.key} title={`${m.name}: ${m.on} / ${m.of}`} className="h-2 w-5 overflow-hidden rounded-full bg-(--surface-2) ring-1 ring-(--border)"><motion.span className="block h-full rounded-full bg-(--accent)" initial={{ width: 0 }} animate={{ width: `${(m.on / m.of) * 100}%` }} transition={{ duration: 0.5 }} /></span>)}</span>;
 }
 
 /** What changes, feature by feature: green comes, red goes. */

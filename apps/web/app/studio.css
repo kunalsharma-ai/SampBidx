@@ -9,11 +9,9 @@
 [data-look="theme"] :is(h1, h2, h3) { font-family: var(--head-font); }
 [data-look="theme"] :is(h1, h2).font-extrabold, [data-look="theme"] h3.font-bold { font-weight: var(--head-weight); }
 [data-look="theme"].app-bg { background: var(--bg); }
-[data-look="theme"] .stage-wear { background: linear-gradient(118deg, var(--hero-1), var(--hero-2)) !important; box-shadow: var(--shadow) !important; }
-[data-look="theme"] .bi { --ink1: var(--hero-1); --ink2: var(--hero-2); --d1: var(--accent); --d2: var(--accent-2); }
+.ws[data-look="theme"][data-look] { --hero: var(--hero-1); }
+[data-look="theme"] .bi { --d1: var(--accent); --d2: var(--accent-2); }
 [data-look="theme"] :is(.desk-bid, .desk-vendor, .desk-pm, .desk-tat) { --d1: var(--accent); --d2: var(--accent-2); }
-[data-look="theme"] .bid-stage { background: radial-gradient(60% 120% at 92% 0%, color-mix(in srgb, var(--theme-3) 45%, transparent), transparent 62%), linear-gradient(118deg, var(--hero-1), var(--hero-2)); }
-[data-look="theme"] .bid-hero-card { background: linear-gradient(125deg, var(--hero-1), var(--hero-2)); }
 [data-look="theme"] .desk-panel { border-radius: var(--radius); }
 
 /* Cards */
@@ -39,12 +37,9 @@
 [data-side="glass"] .side { backdrop-filter: blur(26px) saturate(160%); -webkit-backdrop-filter: blur(26px) saturate(160%); }
 [data-look="theme"] .side-fly { background: var(--sidebar-solid); }
 /* The colours of the sections stay; a theme sets the ground, the width and the shape of the open entry */
-[data-nav="fill"] .side-mark { background: linear-gradient(90deg, color-mix(in srgb, var(--c1) 62%, transparent), color-mix(in srgb, var(--c2) 40%, transparent)); }
-[data-nav="bar"] .side-part, [data-nav="bar"] .side-head, [data-nav="bar"] .side-entry, [data-nav="bar"] .side-mark { border-radius: 8px; }
-[data-nav="bar"] .side-mark { background: color-mix(in srgb, var(--c1) 20%, transparent); box-shadow: inset 3px 0 0 var(--c1); } [dir="rtl"] [data-nav="bar"] .side-mark { box-shadow: inset -3px 0 0 var(--c1); }
-[data-nav="bar"] .side-mark::after, [data-nav="line"] .side-mark::after { display: none; }
-[data-nav="line"] .side-part:not([data-active]) { background: none; }
-[data-nav="line"] .side-mark { background: none; box-shadow: inset 0 -2px 0 var(--c1); border-radius: 0; }
+[data-nav="bar"] .side-part, [data-nav="bar"] .side-head, [data-nav="bar"] .side-entry, [data-nav="bar"] .side-entry[data-active] { color: var(--side-ink); } [data-nav="bar"] .side-mark { background: color-mix(in srgb, var(--c1) 20%, transparent); box-shadow: inset 3px 0 0 var(--c1); } [dir="rtl"] [data-nav="bar"] .side-mark { box-shadow: inset -3px 0 0 var(--c1); }
+[data-nav="bar"] .side-entry[data-active] { color: var(--side-ink); } [data-nav="bar"] .side-mark { background: color-mix(in srgb, var(--c1) 20%, transparent); box-shadow: inset 3px 0 0 var(--c1); } [dir="rtl"] [data-nav="bar"] .side-mark { box-shadow: inset -3px 0 0 var(--c1); }
+[data-nav="line"] .side-entry[data-active] { color: var(--side-ink); } [data-nav="line"] .side-mark { background: none; box-shadow: inset 0 -2px 0 var(--c1); border-radius: 0; }
 [data-look="theme"] .sec-ribbon { background-image: linear-gradient(90deg, var(--theme-1), var(--theme-2), var(--theme-3)) !important; }
 [data-head="brand"] header.sticky { border-bottom: 2px solid var(--accent); }
 
@@ -88,7 +83,7 @@
 /* The whole page takes a breath of the festival on the start page and dashboards; pages people work on stay as they are */
 [data-festival]:not([data-place="work"]) .fest-wash { background: radial-gradient(56% 48% at 100% 0%, color-mix(in srgb, var(--fest-1) 24%, transparent), transparent), radial-gradient(50% 44% at 0% 14%, color-mix(in srgb, var(--fest-2) 18%, transparent), transparent), radial-gradient(60% 40% at 60% 108%, color-mix(in srgb, var(--fest-3) 20%, transparent), transparent); }
 [data-festival]:not([data-place="work"]) main .card { border-top: 2px solid color-mix(in srgb, var(--fest-1) 55%, var(--border)); }
-[data-festival]:not([data-place="work"]) .stage-wear { background: linear-gradient(118deg, var(--fest-s1), var(--fest-s2)) !important; }
+.ws[data-festival]:not([data-place="work"]) { --hero: var(--fest-s1); }
 [data-festival] .side { background: var(--sidebar-bg); }
 [data-festival] .side-fly { background: var(--sidebar-solid); }
 [data-festival] .sec-ribbon { background-image: linear-gradient(90deg, var(--fest-1), var(--fest-2), var(--fest-3)) !important; }
@@ -128,15 +123,11 @@
 [data-fx-off~="gradient"] .grad-move { animation: none !important; }
 [data-fx-off~="buttons"] [data-variant] { transform: none !important; transition: none !important; }
 [data-fx-off~="glow"] [data-variant="primary"] { box-shadow: none !important; }
-[data-fx-off~="icons"] .side-tile svg { transform: none !important; }
-.side-part:hover > .side-head .side-tile svg { transform: scale(1.12); transition: transform .2s; }
 @keyframes grad-move { 50% { background-position: 100% 50%; } }
 .grad-move { background-size: 180% 180% !important; animation: grad-move 14s ease-in-out infinite; }
 
 /* ---------- The studio itself ---------- */
-.st-hero { position: relative; isolation: isolate; overflow: hidden; border-radius: min(var(--radius), 32px); color: #fff; background: linear-gradient(116deg, #15112e, #3a1a5e 48%, #a1245f 82%, #a84318); }
-[data-look="theme"] .st-hero { background: linear-gradient(116deg, var(--hero-1), var(--hero-2)); }
-[data-festival]:not([data-place="work"]) .st-hero { background: linear-gradient(116deg, var(--fest-s1), var(--fest-s2)); }
+.st-hero { position: relative; isolation: isolate; overflow: hidden; border-radius: var(--radius); color: #fff; background: var(--hero-bg); }
 .st-card { position: relative; display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--border); border-radius: min(var(--radius), 22px); background: var(--surface-solid); transition: transform .22s cubic-bezier(.2, .8, .2, 1), box-shadow .22s, border-color .22s; }
 .st-card:hover, .st-card:focus-within { transform: translateY(-3px); border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); box-shadow: 0 26px 44px -30px color-mix(in srgb, var(--accent) 60%, rgba(10, 10, 40, .5)); }
 .st-chip { display: inline-flex; min-height: 34px; align-items: center; gap: .4rem; white-space: nowrap; border-radius: 99px; border: 1px solid var(--border); padding: .3rem .8rem; font-size: .8rem; font-weight: 600; color: var(--muted); background: var(--surface-solid); }
@@ -146,5 +137,5 @@
 .st-canvas { background-color: var(--surface-2); background-image: radial-gradient(color-mix(in srgb, var(--text) 13%, transparent) 1px, transparent 1.2px); background-size: 20px 20px; }
 .st-range { width: 100%; accent-color: var(--accent); }
 .st-panel-title { font-size: .78rem; font-weight: 700; color: var(--muted); }
-@media (prefers-reduced-motion: reduce) { .st-card:hover { transform: none; } .side-part:hover > .side-head .side-tile svg { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .st-card:hover { transform: none; }  }
 @media print { .look-back, canvas[data-effects], .fest-banner { display: none !important; } }

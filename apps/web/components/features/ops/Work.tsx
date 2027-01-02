@@ -63,7 +63,7 @@ export function Submissions({ base }: { base: string }) {
     </div>
   );
 }
-export const Chip = ({ on, onClick, children }: { on: boolean; onClick: () => void; children: React.ReactNode }) => <button aria-pressed={on} onClick={onClick} className={cx("rounded-full border px-3 py-1 text-xs font-semibold transition", on ? "border-transparent bg-[linear-gradient(135deg,var(--accent),var(--accent-2))] text-(--accent-ink)" : "bg-(--surface) muted hover:text-(--text)")}>{children}</button>;
+export const Chip = ({ on, onClick, children }: { on: boolean; onClick: () => void; children: React.ReactNode }) => <button aria-pressed={on} onClick={onClick} className={cx("rounded-full border px-3 py-1 text-xs font-semibold transition", on ? "border-transparent bg-(--accent) text-(--accent-ink)" : "bg-(--surface) muted hover:text-(--text)")}>{children}</button>;
 
 /* ---------------------------------------------------------------- Follow-ups */
 type Follow = { id: string; rfqId: string | null; bidId: string | null; type: string; typeLabel: string; contactName: string | null; contactEmail: string | null; dueAt: string; previous: string | null; nextAction: string; remarks: string | null; outcome: string | null; status: string; state: string; assigneeId: string; assignee: string | null; client: string | null; rfq: { id: string; ref: string; title: string } | null; bid: { id: string; ref: string; title: string } | null; canChange: boolean };

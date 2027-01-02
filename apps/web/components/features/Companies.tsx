@@ -48,7 +48,7 @@ export function CompaniesPanel({ base }: { base: string }) {
           {data.map((c) => (
             <button key={c.id} onClick={() => setOpen(c.id)} className="card group p-5 text-left transition hover:-translate-y-0.5">
               <div className="flex items-start gap-3">
-                <div className="grid size-11 shrink-0 place-items-center rounded-xl bg-[linear-gradient(135deg,var(--accent),var(--accent-2))] text-lg font-extrabold text-(--accent-ink)">{c.name[0]}</div>
+                <div className="grid size-11 shrink-0 place-items-center rounded-xl bg-(--accent) text-lg font-extrabold text-(--accent-ink)">{c.name[0]}</div>
                 <div className="min-w-0 flex-1"><div className="truncate font-bold">{c.name}</div><div className="text-xs muted">{c.code} · {c.country ? countryByCode(c.country)?.name ?? c.country : "No country"}{c.industry ? ` · ${c.industry}` : ""}</div></div>
                 {c.type !== "CLIENT" && c.type !== "VENDOR" && <Badge>{c.type.toLowerCase()}</Badge>}
               </div>

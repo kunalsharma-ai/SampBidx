@@ -20,7 +20,6 @@ export function FeedbackLanding() {
   return (
     <div className="fb space-y-8">
       <section className="fb-hero">
-        <div aria-hidden className="fb-hero-back"><i /><i /><i /></div>
         <div className="relative z-[1] min-w-0"><motion.div {...rise(0)} className="flex items-center gap-3"><span className="fb-hero-sign"><FeedbackSign size={64} /></span><span className="text-sm font-bold uppercase tracking-[0.18em] opacity-95">Feedback &amp; Suggestions</span></motion.div>
           <motion.h1 {...rise(1)} className="mt-5 max-w-2xl text-3xl font-extrabold leading-[1.08] tracking-tight text-balance sm:text-4xl xl:text-5xl">{s.texts.headline}</motion.h1><motion.p {...rise(2)} className="mt-4 max-w-xl text-base leading-relaxed opacity-95 sm:text-lg">{s.texts.message}</motion.p>
           <motion.div {...rise(3)} className="mt-7 flex flex-wrap gap-3"><button type="button" disabled={!s.may.send} onClick={() => openFeedback()} className="fb-cta"><MessageCircleHeart aria-hidden className="size-5" />Share Your Feedback<ArrowRight aria-hidden className="size-5 rtl:rotate-180" /></button><Link href={`${APP}/feedback/mine`} className="fb-cta-2"><History aria-hidden className="size-5" />My Feedback{!!mine?.counts.all && <b className="rounded-full bg-white/25 px-2 text-sm tabular-nums">{mine.counts.all}</b>}</Link></motion.div>

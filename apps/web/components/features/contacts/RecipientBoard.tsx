@@ -58,7 +58,7 @@ export function RecipientBoard({ client, people, value, onChange, editable = tru
   return (
     <section aria-label="Client Recipients & Communication Contacts" className="overflow-hidden rounded-(--radius) border bg-(--surface-solid) shadow-sm">
       <header className="relative flex flex-wrap items-center gap-3 overflow-hidden px-4 py-4 text-white sm:px-5" style={{ background: HEAD }}>
-        <span aria-hidden className="blob -end-8 -top-12 size-36 bg-cyan-400/40" />
+        
         <span aria-hidden className="relative grid size-11 shrink-0 place-items-center rounded-2xl bg-white/15 ring-1 ring-white/30"><Users className="size-5" /></span>
         <div className="relative min-w-0 flex-1"><h2 className="text-base font-extrabold leading-tight sm:text-lg">Client Recipients &amp; Communication Contacts</h2><p className="text-xs opacity-90">Who gets the e-mails of this bid. Changes here never change the contact directory.</p></div>
         <div className="relative flex flex-wrap gap-2">{count(value) > 0 && <button type="button" onClick={() => setPreview(true)} className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-white/15 px-3 text-xs font-bold ring-1 ring-white/30 transition hover:bg-white/25"><Eye className="size-4" /><span>Preview the list</span><span className="rounded-full bg-white/25 px-1.5">{count(value) + hiddenBcc}</span></button>}

@@ -1,9 +1,7 @@
 /* The cards of the service catalogue. --tone is the colour of the industry or product; text always keeps the colours of the theme, so it stays readable in every design. */
 .cat { --deep: #0b1b4d; }
-.cat-hero { position: relative; overflow: hidden; border-radius: 22px; color: #fff; background: radial-gradient(120% 160% at 0% 0%, #2563eb 0%, transparent 52%), radial-gradient(110% 150% at 100% 100%, #7c3aed 0%, transparent 55%), linear-gradient(120deg, #0b1b4d, #1d3fb8); box-shadow: 0 24px 48px -28px #1d4ed8; }
-.cat-hero::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(105deg, transparent 38%, #ffffff1f 50%, transparent 62%); background-size: 260% 100%; animation: cat-shine 9s ease-in-out infinite; }
+.cat-hero { position: relative; overflow: hidden; border-radius: var(--radius); color: #fff; background: var(--hero-bg); }
 .cat-hero p { color: #dbe6ff; }
-@keyframes cat-shine { 0%, 55% { background-position: 130% 0; } 100% { background-position: -60% 0; } }
 .cat-grid { display: grid; gap: 0.9rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 15.5rem), 1fr)); perspective: 1400px; }
 .cat-card { --t: color-mix(in oklab, var(--tone, var(--accent)) 100%, transparent); position: relative; display: flex; width: 100%; min-width: 0; flex-direction: column; gap: 0.7rem; padding: 1rem; text-align: start; border-radius: 20px; border: 1.5px solid color-mix(in oklab, var(--t) 20%, var(--border)); background: radial-gradient(130% 90% at 100% 0%, color-mix(in oklab, var(--t) 13%, transparent), transparent 62%), var(--surface-solid); transition: transform .22s cubic-bezier(.2, .8, .2, 1), box-shadow .22s, border-color .22s; }
 button.cat-card:hover:not(:disabled) { transform: translateY(-4px) rotateX(3deg); border-color: var(--t); box-shadow: 0 22px 34px -24px var(--t); }
@@ -26,4 +24,4 @@ button.cat-chip:hover { border-color: var(--t); }
 .cat-matrix thead th { position: sticky; top: 0; z-index: 2; background: var(--surface-solid); }
 .cat-matrix tbody th { position: sticky; inset-inline-start: 0; z-index: 1; background: var(--surface-solid); }
 .cat-matrix thead th:first-child { inset-inline-start: 0; z-index: 3; }
-@media (prefers-reduced-motion: reduce) { .cat-hero::after { animation: none; } .cat-card, .cat-icon, .cat-row { transition: none; } button.cat-card:hover:not(:disabled), .cat-row:hover, .cat-card:hover .cat-icon { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .cat-card, .cat-icon, .cat-row { transition: none; } button.cat-card:hover:not(:disabled), .cat-row:hover, .cat-card:hover .cat-icon { transform: none; } }

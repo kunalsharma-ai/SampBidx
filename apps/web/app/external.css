@@ -2,9 +2,7 @@
    .xw  inside: navy for clients, emerald for vendors, on the usual surfaces
    .xp  the portals: data-side="CLIENT" royal blue and white, data-side="VENDOR" deep teal and emerald
    Loops move with transform and opacity only and stand still when a person asks for less motion. */
-.xw-head { position: relative; isolation: isolate; overflow: clip; border-radius: 28px; padding: clamp(1.25rem, 3vw, 2rem); color: #fff; background: linear-gradient(118deg, #0b1b57 0%, #1f49d6 100%); box-shadow: 0 26px 50px -34px rgba(16, 38, 120, 0.9); }
-.xw-head[data-side="vendors"] { background: linear-gradient(118deg, #053b38 0%, #0b7f6c 100%); box-shadow: 0 26px 50px -34px rgba(4, 80, 70, 0.9); }
-.xw-head[data-side="both"] { background: linear-gradient(108deg, #0b1b57 0%, #1c46cc 46%, #0b7f6c 100%); }
+.xw-head { position: relative; isolation: isolate; overflow: clip; border-radius: var(--radius); padding: clamp(1.25rem, 3vw, 2rem); color: #fff; background: var(--hero-bg); }
 .xw-orb { position: absolute; z-index: -1; inset-block-start: -7rem; inset-inline-end: -4rem; width: 20rem; height: 20rem; border-radius: 50%; background: radial-gradient(circle at 34% 30%, rgb(255 255 255 / 0.3), rgb(255 255 255 / 0.03) 66%); animation: xw-drift 16s ease-in-out infinite alternate; }
 .xw-orb2 { inset-block: auto -9rem; inset-inline: 28% auto; width: 16rem; height: 16rem; animation-duration: 21s; animation-direction: alternate-reverse; }
 @keyframes xw-drift { to { transform: translate3d(-2rem, 1.4rem, 0) scale(1.08); } }

@@ -1,12 +1,12 @@
-/** The 3D pictures in public/art. Their sources are in tools/art. */
+/** The sign of a section, drawn by Prop in components/roles. */
 export type PropName = "bids" | "vendors" | "clients" | "analytics" | "import" | "database" | "team" | "settings" | "security" | "mail" | "studio" | "plans" | "help" | "bell" | "link" | "empty" | "time" | "trophy";
-export interface Section { prop: PropName; /** The two colours of the section */ c1: string; c2: string }
+export interface Section { prop: PropName }
 
 const S = {
-  bids: { prop: "bids", c1: "#2563eb", c2: "#06b6d4" }, vendors: { prop: "vendors", c1: "#0d9488", c2: "#10b981" }, clients: { prop: "clients", c1: "#4f46e5", c2: "#8b5cf6" }, projects: { prop: "time", c1: "#0284c7", c2: "#6366f1" },
-  analytics: { prop: "analytics", c1: "#1e3a8a", c2: "#3b82f6" }, import: { prop: "import", c1: "#2563eb", c2: "#16a34a" }, lists: { prop: "database", c1: "#1d4ed8", c2: "#0ea5e9" }, team: { prop: "team", c1: "#2563eb", c2: "#64748b" },
-  security: { prop: "security", c1: "#1d4ed8", c2: "#0f766e" }, studio: { prop: "studio", c1: "#db2777", c2: "#f59e0b" }, settings: { prop: "settings", c1: "#3b5bdb", c2: "#64748b" }, bell: { prop: "bell", c1: "#d97706", c2: "#e11d48" },
-  help: { prop: "help", c1: "#ea580c", c2: "#e11d48" }, mail: { prop: "mail", c1: "#e11d48", c2: "#f59e0b" }, time: { prop: "time", c1: "#7c3aed", c2: "#ea580c" }, prices: { prop: "plans", c1: "#b45309", c2: "#1d4ed8" }, notes: { prop: "bids", c1: "#b45309", c2: "#f59e0b" }, won: { prop: "trophy", c1: "#b45309", c2: "#7c3aed" }, link: { prop: "link", c1: "#2563eb", c2: "#7c3aed" },
+  bids: { prop: "bids" }, vendors: { prop: "vendors" }, clients: { prop: "clients" }, projects: { prop: "time" },
+  analytics: { prop: "analytics" }, import: { prop: "import" }, lists: { prop: "database" }, team: { prop: "team" },
+  security: { prop: "security" }, studio: { prop: "studio" }, settings: { prop: "settings" }, bell: { prop: "bell" },
+  help: { prop: "help" }, mail: { prop: "mail" }, time: { prop: "time" }, prices: { prop: "plans" }, notes: { prop: "bids" }, won: { prop: "trophy" }, link: { prop: "link" },
 } satisfies Record<string, Section>;
 
 /** First match wins, so narrower addresses stand before wider ones. */
@@ -21,7 +21,7 @@ const CONSOLE: [RegExp, Section][] = [
   [/^\/feedback/, S.help],  [/^\/clients/, S.clients], [/^\/(plans|subscriptions)/, S.prices], [/^\/features/, S.link], [/^\/(registrations|users|profile|team-status)/, S.team], [/^\/email/, S.mail], [/^\/(permissions|sampguard|sign-in|account)/, S.security], [/^\/support/, S.help], [/^\/audit/, S.time], [/^\/(backups|storage)/, S.lists], [/^\/notifications/, S.bell],
 ];
 
-/** Picture and colours of the section an address belongs to. */
+/** The section an address belongs to. */
 export function sectionFor(pathname: string): Section {
   const inConsole = pathname.startsWith("/console"); const rest = pathname.replace(/^\/(console|app)/, "");
   return (inConsole ? CONSOLE : APP).find(([r]) => r.test(rest))?.[1] ?? S.settings;

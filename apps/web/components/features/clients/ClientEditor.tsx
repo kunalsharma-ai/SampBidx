@@ -196,7 +196,7 @@ function Preview({ f, person, percent, logo }: { f: Values; person?: Person; per
   return (
     <aside className="xl:sticky xl:top-24" aria-label="Preview">
       <motion.div layout className="relative overflow-hidden rounded-(--radius) p-6 text-white shadow-2xl" style={{ background: `linear-gradient(150deg, ${a}, ${b})`, transition: "background .4s" }}>
-        <span aria-hidden className="blob -end-10 -top-12 size-40 bg-white/40" /><span aria-hidden className="blob -bottom-16 -left-10 size-40 bg-black/25" />
+        
         <div className="relative">
           <div className="flex items-start justify-between gap-3">{logo ? <Avatar name={f.name} logo={logo} className="size-14" /> : <span aria-hidden data-no-translate className="grid size-14 place-items-center rounded-2xl bg-white/20 text-2xl font-extrabold ring-1 ring-white/40">{f.name.trim()[0]?.toUpperCase() ?? "?"}</span>}<Ring percent={percent} tone="#ffffff" track="rgba(255,255,255,.3)" /></div>
           <div className="mt-4 line-clamp-2 text-xl font-extrabold leading-tight break-words">{f.name.trim() ? <span data-no-translate>{f.name}</span> : "Your new client"}</div>

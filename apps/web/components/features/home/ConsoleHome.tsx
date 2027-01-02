@@ -8,7 +8,7 @@ import { AreaTrend, Columns, Donut, HBars, IsoBars, Ring } from "@/components/ch
 import { Panel, monthLabel } from "@/components/features/DashboardBits";
 import { WidgetBoard, type Widget } from "@/components/features/WidgetBoard";
 import { ExpiringSoon } from "@/components/features/subscription/Console";
-import { RoleScene, Stage, StageLink } from "@/components/roles";
+import { Stage, StageLink } from "@/components/roles";
 import { SECTIONS } from "@/lib/sections";
 import { useApi, useMe } from "@/lib/hooks";
 import { fmtMoney, timeAgo, numLocale } from "@/lib/format";
@@ -37,7 +37,7 @@ export function ConsoleHome() {
   const widgets: Widget[] = !o ? [] : [
     { id: "con_kpis", title: "Platform figures", span: "full", node: (
       <Stagger className="grid gap-4 @lg:grid-cols-2 @5xl:grid-cols-4">
-        <Item className="h-full"><Link href="/console/clients" className="deck-tile neon-edge flex h-full flex-col p-5"><span className="text-sm font-semibold muted">Workspaces</span><AnimatedNumber value={o.clients.total} className="mb-3 mt-1 text-4xl font-bold" /><SplitBar items={status} /><Legend items={status.filter((s) => s.value || s.name === "Active" || s.name === "Inactive")} /></Link></Item>
+        <Item className="h-full"><Link href="/console/clients" className="deck-tile flex h-full flex-col p-5"><span className="text-sm font-semibold muted">Workspaces</span><AnimatedNumber value={o.clients.total} className="mb-3 mt-1 text-4xl font-bold" /><SplitBar items={status} /><Legend items={status.filter((s) => s.value || s.name === "Active" || s.name === "Inactive")} /></Link></Item>
         <Item className="h-full"><div className="deck-tile flex h-full flex-col p-5"><span className="text-sm font-semibold muted">People by role</span><ul className="mt-2 space-y-2.5">{([["Super Admins", o.roles.superAdmins, "var(--v1)"], ["Admins (Bid Managers)", o.roles.admins, "var(--v2)"], ["Members (Bid Executives)", o.roles.members, "var(--v3)"]] as const).map(([n, v, c]) => <li key={n}><span className="mb-1 flex items-baseline justify-between gap-2 text-sm"><span>{n}</span><b className="text-lg tabular-nums"><AnimatedNumber value={v} /></b></span><span className="block h-1.5 overflow-hidden rounded-full bg-(--surface-2)"><motion.span className="block h-full rounded-full" style={{ background: c }} initial={{ width: 0 }} animate={{ width: `${pct(v, Math.max(1, o.users.active))}%` }} transition={{ duration: 0.8 }} /></span></li>)}</ul></div></Item>
         <Item className="h-full"><div className="deck-tile flex h-full items-center gap-4 p-5"><Ring value={o.users.active} max={o.users.capacity} size={104} thickness={11} label={<span className="text-lg font-bold tabular-nums">{pct(o.users.active, o.users.capacity)}%</span>} /><div className="min-w-0"><span className="text-sm font-semibold muted">User capacity in use</span><div className="mt-1 text-2xl font-bold tabular-nums">{o.users.active}<span className="whitespace-nowrap text-base font-semibold muted"> / {o.users.capacity}</span></div><p className="mt-1 text-xs muted"><b>{o.activity.logins24h}</b> <span>sign-ins in 24 hours</span></p></div></div></Item>
         <Item className="h-full"><Link href="/console/subscriptions" className="deck-tile flex h-full flex-col p-5"><span className="text-sm font-semibold muted">Monthly recurring revenue</span><div className="mt-1 space-y-0.5">{Object.keys(o.mrr).length ? Object.entries(o.mrr).slice(0, 3).map(([c, v]) => <div key={c} className="text-3xl font-bold tabular-nums">{fmtMoney(v, c)}</div>) : <div className="text-3xl font-bold">–</div>}</div><p className="mt-auto pt-3 text-xs muted">From active paid subscriptions, after plan discounts</p></Link></Item>
@@ -68,15 +68,14 @@ export function ConsoleHome() {
   ];
   return (
     <div className="space-y-6">
-      <Stage role="console" className="grid grid-cols-1 items-center gap-6 px-6 py-7 md:px-9 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
+      <Stage className="px-5 py-5 md:px-7 md:py-6">
         <motion.div initial={{ opacity: 0, x: -18 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.5, ease: [0.2, 0.8, 0.2, 1] }}>
-          <p className="text-sm font-bold text-[#e9cf9a]">Platform command center</p>
-          <h1 className="mt-1.5 text-3xl font-bold leading-tight md:text-[2.6rem]">{greeting()}, <span className="metal-text">welcome back</span></h1>
+          <p className="stage-soft text-sm font-semibold">Platform command center</p>
+          <h1 className="mt-1 text-2xl font-bold leading-tight md:text-[2.1rem]">{greeting()}, <span>welcome back</span></h1>
           <p className="stage-soft mt-2 max-w-xl text-sm md:text-base">Every workspace, plan and permission of the platform in one place. All figures are live.</p>
           <div className="mt-5 flex flex-wrap gap-2.5"><StageLink href="/console/clients?new=1" main icon={<Plus className="size-4" />}>New client</StageLink><StageLink href="/console/plans" icon={<CreditCard className="size-4" />}>Plans</StageLink><StageLink href="/console/audit" icon={<ScrollText className="size-4" />}>Audit log</StageLink></div>
-          <div className="mt-6 grid max-w-2xl grid-cols-2 gap-2.5 sm:grid-cols-4">{o ? <><Vital icon={<Database className="size-4" />} name="Database" value={o.health.database === "ok" ? "Healthy" : o.health.database} /><Vital icon={<Activity className="size-4" />} name="Answer time" value={`${o.health.dbLatencyMs} ms`} /><Vital icon={<Server className="size-4" />} name="Uptime" value={uptime(o.health.uptimeSeconds)} /><Vital icon={<Cpu className="size-4" />} name="Memory" value={`${o.health.memoryMb} MB`} /></> : [1, 2, 3, 4].map((i) => <div key={i} className="stage-tile h-[52px] rounded-xl" />)}</div>
+          <div className="mt-5 grid grid-cols-2 gap-2.5 sm:grid-cols-4">{o ? <><Vital icon={<Database className="size-4" />} name="Database" value={o.health.database === "ok" ? "Healthy" : o.health.database} /><Vital icon={<Activity className="size-4" />} name="Answer time" value={`${o.health.dbLatencyMs} ms`} /><Vital icon={<Server className="size-4" />} name="Uptime" value={uptime(o.health.uptimeSeconds)} /><Vital icon={<Cpu className="size-4" />} name="Memory" value={`${o.health.memoryMb} MB`} /></> : [1, 2, 3, 4].map((i) => <div key={i} className="stage-tile h-[52px] rounded-xl" />)}</div>
         </motion.div>
-        <div className="relative mx-auto hidden w-full max-w-[460px] lg:block"><span className="radar inset-x-[4%] top-[2%] aspect-square" aria-hidden /><RoleScene role="console" className="relative" /></div>
       </Stage>
       {!o ? <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">{Array.from({ length: 8 }, (_, i) => <Skeleton key={i} className="h-44" />)}</div> : <WidgetBoard level="console" widgets={widgets} />}
     </div>

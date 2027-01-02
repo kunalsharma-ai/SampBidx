@@ -9,7 +9,7 @@
   --ok: #0f7a4d; --warn: #965400; --bad: #c01f3a; --radius: 24px; --radius-sm: 14px;
   --shadow: 0 22px 44px -30px rgba(20, 52, 160, 0.42), 0 1px 3px rgba(13, 26, 63, 0.05); --ring: rgba(47, 98, 240, 0.35);
 }
-.vq-hero { position: relative; isolation: isolate; overflow: hidden; color: #fff; background: radial-gradient(70% 130% at 88% -10%, #3f74ff 0%, transparent 58%), linear-gradient(118deg, #0a1a5c 0%, #1a3ab4 62%, #2453dc 100%); }
+.vq-hero { position: relative; isolation: isolate; overflow: hidden; color: #fff; background: var(--hero-bg); }
 .vq-hero > .vq-paths { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; }
 @media (max-width: 639px) { .vq-hero > .vq-paths { opacity: .55; } .vq-hero > .vq-paths circle { display: none; } }
 .vq-paths path { fill: none; stroke: rgb(255 255 255 / 0.16); stroke-width: 1.5; }

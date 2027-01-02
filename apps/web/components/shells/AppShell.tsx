@@ -21,7 +21,7 @@ import { useT } from "@/lib/i18n";
 import { APP } from "@/lib/routing";
 import { cx, setRegional } from "@/lib/format";
 import { CommandPalette, PageTransition, Ready, UserChip, useGuard } from "./common";
-import { MenuButton, SectionRibbon } from "./Sidebar";
+import { MenuButton } from "./Sidebar";
 import { AppSidebar } from "./AppSidebar";
 import { AccessGate, Crumbs, RelatedPages } from "./PageFrame";
 import { useMenu } from "./menu";
@@ -54,7 +54,6 @@ export function AppShell({ children }: { children: ReactNode }) {
   const home = sections.flatMap((s) => s.entries).find((e) => e.state === "active")?.href ?? `${APP}/account`;
   // The lists of bids have a New bid button of their own.
   const ownNewBid = !!place && place.top && ["menu.allBids", "menu.newBid", "menu.rfqs"].includes(place.entry.key);
-  const [c1, c2] = place?.section.tone ?? ["var(--accent)", "var(--accent-2)"];
   return (
     <ControlsProvider me={me}><div data-role={me?.level} className={`ws ws-app app-bg relative overflow-x-clip ${look.className}`} style={{ ...brandAccent, ...look.style }} {...dress.attrs}>
       <WelcomeExperience portal="app" me={me} level={level} dark={look.mode === "dark"} event={dress.event} />
@@ -62,23 +61,20 @@ export function AppShell({ children }: { children: ReactNode }) {
       {dress.event && <div className="look-back" aria-hidden><div className="pt fest-wash" /></div>}
       <EffectsLayer effects={dress.effects} />
       <PreviewBar />
-      {!dress.themed && <><div className="blob start-[-120px] top-[120px] size-[380px] bg-(--accent-2)/30" />
-      <div className="blob end-[-160px] top-[-80px] size-[480px] bg-(--accent)/25" style={{ animationDelay: "-6s" }} /></>}
       <div className="relative flex min-h-screen">
         <AppSidebar sections={sections} who={me?.id} own={me?.preferences?.menu} still={me?.preferences?.animation === "off"} place={place} mobileOpen={open} setMobileOpen={setOpen}
           brand={(c) => c ? <Mark size={36} className="mx-auto" /> : <Link href={home} className="block">{logo}{me && <span className="mt-2 block truncate text-xs font-semibold text-(--side-muted)" data-no-translate>{brand?.displayName || me.tenant?.name}</span>}</Link>}
           narrow={(me?.look?.theme?.spec.collapsed ?? false) && dress.themed} footer={me && <><FestivalSide event={dress.event} /><ScopeLine me={me} /></>} />
         <div className="relative min-w-0 flex-1">
           <FeedbackTab /><CaptureTab />
-          <SectionRibbon c1={c1} c2={c2} name={place?.section.key ?? ""} />
-          <header className="sticky top-0 z-30 border-b backdrop-blur-xl" style={{ background: "var(--header-bg, color-mix(in srgb, var(--surface-solid) 75%, transparent))" }}>
+          <header className="sticky top-0 z-30 border-b backdrop-blur-xl" style={{ background: "var(--header-bg, color-mix(in srgb, var(--surface-solid) 92%, transparent))" }}>
             <div className={cx(WIDTH, "tight-head flex h-16 items-center gap-3")}>
               <MenuButton onClick={() => setOpen(true)} />
               <Crumbs place={place} pathname={pathname} />
               <div className="ms-auto flex shrink-0 items-center gap-2 md:gap-3">
-                {!!me && canDo(me, "bids", "create") && !ownNewBid && <Link href={`${APP}/bids/new`} className="hidden items-center gap-1.5 whitespace-nowrap rounded-full bg-[linear-gradient(135deg,var(--accent),var(--accent-2))] px-4 py-2 text-sm font-bold text-(--accent-ink) transition hover:scale-105 xl:flex"><Plus className="size-4" />{t("hdr.newBid")}</Link>}
                 <CommandPalette items={sections.flatMap((s) => s.entries.flatMap((e) => e.pages.map((p) => ({ href: p.href, label: p.text, hint: p.text === e.text ? s.text : `${s.text} › ${e.text}` }))))} />
                 {me && <HeaderTools level={level} />}
+                {!!me && canDo(me, "bids", "create") && !ownNewBid && <Link href={`${APP}/bids/new`} className="hidden items-center gap-1.5 whitespace-nowrap rounded-(--radius-sm) bg-(--accent) px-3.5 py-2 text-sm font-bold text-(--accent-ink) transition hover:brightness-110 xl:flex"><Plus className="size-4" />{t("hdr.newBid")}</Link>}
                 {me && <UserChip me={me} level={level} accountHref={`${APP}/account`} profileHref={`${APP}/profile`} />}
               </div>
             </div>

@@ -1,9 +1,8 @@
 /* Quick Notes. It floats with .qc-float (quickcalc.css), which also holds the layers, and has the colours of the workspace with a paper yellow of its own. */
-.qn-launch { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 7px; width: 36px; height: 36px; flex: none; border-radius: 999px; color: #452a03; cursor: pointer; background: linear-gradient(140deg, #ffe08a, #fbbf24 55%, #f59e0b); box-shadow: 0 6px 14px -6px rgba(217, 119, 6, .8), inset 0 1px 0 rgba(255, 255, 255, .6), inset 0 -2px 4px rgba(146, 64, 14, .25); transition: transform .2s cubic-bezier(.2, .9, .3, 1.4), box-shadow .2s; }
-.qn-launch:hover { transform: translateY(-2px) rotate(-5deg) scale(1.06); }
-.qn-launch:active { transform: scale(.94); }
+.qn-launch { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 7px; width: 36px; height: 36px; flex: none; border-radius: var(--radius-sm); border: 1px solid var(--border); color: var(--text); background: var(--surface-solid); cursor: pointer; transition: color .16s, border-color .16s, background .16s; }
+.qn-launch:hover { color: var(--accent); border-color: var(--accent); }
 .qn-launch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.qn-launch.is-open { box-shadow: 0 0 0 3px rgba(245, 158, 11, .45), inset 0 1px 0 rgba(255, 255, 255, .6); }
+.qn-launch.is-open { color: var(--accent); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 9%, var(--surface-solid)); }
 
 /* The narrowest phones: nine buttons share the header */
 @media (max-width: 359.98px) {
@@ -13,35 +12,16 @@
 }
 @media (max-width: 339.98px) { .ws .tight-head:has(.qn-launch) { padding-inline: 5px; } .ws .tight-head:has(.qn-launch) .size-9 { width: 30px; height: 30px; } .ws .tight-head:has(.qn-launch) button:has(> kbd) { width: 30px; } }
 
-.qn-launch svg { transition: transform .3s; } .qn-launch:hover svg { transform: rotate(-10deg); }
-.qn-launch-name { display: none; font-size: .8rem; font-weight: 800; white-space: nowrap; }
-@media (min-width: 1536px) { .ws header .qn-launch { width: auto; padding-inline: 11px 14px; } .ws header .qn-launch:hover { transform: translateY(-2px); } .qn-launch-name { display: inline; } }
+.qn-launch-name { display: none; }
 .qn-dot { position: absolute; top: -2px; inset-inline-end: -2px; width: 11px; height: 11px; border-radius: 999px; background: #e11d48; box-shadow: 0 0 0 2px var(--surface-solid); animation: qn-pulse 2.4s ease-in-out 3; }
 
-/* The button above the chat button. Together they are one column at the edge; --below (globals.css, dock.css) keeps the page free of both. */
-.qn-fab { position: fixed; z-index: 44; inset-inline-end: 16px; bottom: calc(72px + env(safe-area-inset-bottom)); width: 48px; height: 48px; border-radius: 17px; cursor: pointer; color: #452a03; background: linear-gradient(140deg, #ffe89e, #fbbf24 55%, #f59e0b); box-shadow: 0 12px 26px -10px rgba(180, 83, 9, .75), inset 0 1px 0 rgba(255, 255, 255, .7), inset 0 -3px 6px rgba(146, 64, 14, .22); transition: transform .25s cubic-bezier(.2, .9, .3, 1.4), opacity .15s, box-shadow .25s; animation: qn-pop .6s cubic-bezier(.2, .9, .3, 1.2) both; }
-.qn-fab::after { content: ""; position: absolute; top: 0; inset-inline-end: 0; width: 15px; height: 15px; border-radius: 0 15px 0 9px; background: linear-gradient(225deg, #fff7df 46%, #e79a10 48%); opacity: .95; } [dir="rtl"] .qn-fab::after { border-radius: 15px 0 9px 0; background: linear-gradient(135deg, #fff7df 46%, #e79a10 48%); }
-.qn-fab-face { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; height: 100%; } .qn-fab svg { width: 22px; height: 22px; flex: none; } .qn-fab-name { display: none; max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 700; }
-.qn-fab .qn-dot { top: -4px; inset-inline-end: auto; inset-inline-start: -3px; width: 13px; height: 13px; }
+/* From a tablet on the button stands in the dock, the strip beside the page that is kept free for it and the chat button (dock.css), so it never lies on the page. On a phone the button in the header does the same. */
+.qn-fab { display: none; position: fixed; z-index: 44; inset-inline-end: 14px; bottom: 20px; width: 46px; height: 46px; border-radius: 14px; cursor: pointer; color: var(--accent); background: var(--surface-solid); border: 1px solid var(--border); box-shadow: 0 8px 22px -12px rgba(16, 24, 64, .45); transition: color .16s, border-color .16s, opacity .15s; }
+@media (min-width: 768px) { .qn-fab { display: block; } } .ws:has(.sc-launcher) .qn-fab { bottom: 76px; }
+.qn-fab:hover { border-color: var(--accent); } .qn-fab-face { display: grid; place-items: center; width: 100%; height: 100%; } .qn-fab svg { width: 21px; height: 21px; } .qn-fab-name { display: none; }
+.qn-fab .qn-dot { top: -4px; inset-inline-end: -3px; width: 12px; height: 12px; }
 .qn-fab:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
-.qn-fab[data-hidden] { opacity: 0; transform: scale(.7); pointer-events: none; visibility: hidden; }
-@media (hover: hover) { .qn-fab:hover { transform: translateY(-3px) rotate(-1.5deg); box-shadow: 0 18px 32px -10px rgba(180, 83, 9, .85), inset 0 1px 0 rgba(255, 255, 255, .7); } .qn-fab:hover svg { animation: qn-write .7s ease-in-out; } }
-.ws:has(.sc-launcher) .qn-fab { bottom: calc(138px + env(safe-area-inset-bottom)); inset-inline-end: 20px; }
-@media (max-width: 1023.98px) {
-  .ws-app:has(.qn-fab) { --below: calc(130px + env(safe-area-inset-bottom)); }
-  .ws-app:has(.sc-launcher):has(.qn-fab) { --below: calc(196px + env(safe-area-inset-bottom)); }
-  .ws:has(.sc-launcher[aria-expanded="true"]) .qn-fab { display: none; } /* the open chat takes this place */
-  .ws-app:has(.qn-fab) .toast-stack, .ws-app:has(.qn-fab) [data-look-preview] { bottom: var(--below); }
-}
-@media (min-width: 1024px) {
-  .qn-fab, .ws:has(.sc-launcher) .qn-fab { inset-inline-end: 24px; width: auto; height: 46px; } .qn-fab { bottom: 24px; } .ws:has(.sc-launcher) .qn-fab { bottom: 92px; }
-  .qn-fab-face { padding-inline: 15px 19px; } .qn-fab-name { display: inline; }
-  .ws-app:has(.qn-fab) { --below: 82px; } .ws-app:has(.sc-launcher):has(.qn-fab) { --below: 150px; }
-  .ws:has(.qn-fab) .toast-stack { bottom: var(--below); } .ws:has(.qn-fab) .sc-panel { bottom: 150px; }
-}
-.ws-console:has(.qn-fab) { --below: 82px; }
-@media (max-width: 1023.98px) { .ws-console .qn-fab { bottom: calc(16px + env(safe-area-inset-bottom)); } }
-@media (min-width: 1280px) { .ws:has(.qn-fab) .sc-cards { bottom: 150px; } .ws-app:has(.sc-card):has(.qn-fab) .toast-stack { bottom: auto; } }
+.qn-fab[data-hidden] { opacity: 0; pointer-events: none; visibility: hidden; }
 .ws:has(.sub-screen) .qn-fab { z-index: 29; }
 
 .ws { --note-red: #dc2626; --note-orange: #c2410c; --note-green: #15803d; --note-teal: #0f766e; --note-blue: #1d4ed8; --note-purple: #7c3aed; --note-pink: #be185d; --note-grey: #64748b; }

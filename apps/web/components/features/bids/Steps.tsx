@@ -23,7 +23,7 @@ export function Steps({ at, reach, onGo }: { at: StepKey; reach: StepKey; onGo: 
         <li key={k} className={cx("min-w-0 flex-1", i === now && "sm:max-xl:min-w-44")}>
           <button type="button" disabled={i > max || i === now} aria-current={i === now ? "step" : undefined} aria-label={label} onClick={() => onGo(k)}
             className={cx("flex w-full items-center gap-2.5 rounded-xl px-2 py-2 text-start text-sm font-semibold transition-colors sm:px-3", i === now ? "bg-(--surface-2)" : i <= max ? "hover:bg-(--surface-2)" : "muted")}>
-            <span className={cx("grid size-7 shrink-0 place-items-center rounded-full text-xs font-extrabold", i <= now ? "bg-[linear-gradient(135deg,var(--accent),var(--accent-2))] text-(--accent-ink)" : "border bg-(--surface-solid)")}>{i < now ? <Check className="size-4" /> : i + 1}</span>
+            <span className={cx("grid size-7 shrink-0 place-items-center rounded-full text-xs font-extrabold", i <= now ? "bg-(--accent) text-(--accent-ink)" : "border bg-(--surface-solid)")}>{i < now ? <Check className="size-4" /> : i + 1}</span>
             <span className={cx("line-clamp-2 min-w-0 leading-tight", i === now ? "max-sm:hidden" : "hidden xl:inline")}>{label}</span>
           </button>
         </li>))}</ol>
@@ -57,7 +57,7 @@ export function NextStep({ base, bid }: { base: string; bid: { id: string; statu
   const k = openStep(bid); if (!k) return null; const i = stepIndex(k);
   return (
     <div className="card mb-5 flex flex-wrap items-center gap-4 border-(--accent)! p-5">
-      <span className="grid size-10 shrink-0 place-items-center rounded-full bg-[linear-gradient(135deg,var(--accent),var(--accent-2))] font-extrabold text-(--accent-ink)">{i + 1}</span>
+      <span className="grid size-10 shrink-0 place-items-center rounded-full bg-(--accent) font-extrabold text-(--accent-ink)">{i + 1}</span>
       <div className="min-w-0 flex-1 basis-52"><div className="text-xs muted">Next step</div><div className="font-bold">{STEPS[i][1]}</div><p className="text-sm muted">{TODO[k]}</p></div>
       <Link href={`${base}/bids/${bid.id}/send?step=${k}`}><Button size="lg" tabIndex={-1}><span>Continue</span><ArrowRight className="size-4 rtl:rotate-180" /></Button></Link>
     </div>

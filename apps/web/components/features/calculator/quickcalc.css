@@ -19,12 +19,9 @@
 .qc svg { width: 16px; height: 16px; flex: none; }
 
 /* The button in the header */
-.qc-launch { position: relative; display: grid; place-items: center; width: 36px; height: 36px; flex: none; border-radius: 999px; color: #fff; cursor: pointer; background: linear-gradient(140deg, #2f62ff, #2136d8 48%, #7a2bf5); box-shadow: 0 6px 14px -6px rgba(35, 72, 240, .8), inset 0 1px 0 rgba(255, 255, 255, .45), inset 0 -2px 4px rgba(10, 16, 70, .35); transition: transform .2s cubic-bezier(.2, .9, .3, 1.4), box-shadow .2s; }
-.qc-launch::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(110deg, transparent 38%, rgba(255, 255, 255, .6) 50%, transparent 62%) 180% 0 / 250% 100% no-repeat; animation: qc-gleam 1.3s ease-out 1.2s 2 both; pointer-events: none; }
-.qc-launch:hover { transform: translateY(-2px) rotate(-5deg) scale(1.06); }
-.qc-launch:active { transform: scale(.94); }
-.qc-launch.is-open { box-shadow: 0 0 0 3px rgba(6, 165, 216, .45), inset 0 1px 0 rgba(255, 255, 255, .45); }
-@keyframes qc-gleam { to { background-position: -80% 0; } }
+.qc-launch { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 7px; width: 36px; height: 36px; flex: none; border-radius: var(--radius-sm); border: 1px solid var(--border); color: var(--text); background: var(--surface-solid); cursor: pointer; transition: color .16s, border-color .16s, background .16s; }
+.qc-launch:hover { color: var(--accent); border-color: var(--accent); }
+.qc-launch.is-open { color: var(--accent); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 9%, var(--surface-solid)); }
 /* On a narrow phone the header makes room for one more button */
 @media (max-width: 419.98px) {
   header.sticky:has(.qc-launch) > div, header.sticky:has(.qc-launch) > div > div, [data-tour="tools"]:has(.qc-launch) { gap: 5px; }
@@ -161,6 +158,6 @@
 .qc-orb-text { position: absolute; top: calc(100% - 9px); left: 50%; transform: translateX(-50%); max-width: 76px; overflow: hidden; text-overflow: ellipsis; padding: 1px 7px; border-radius: 99px; font-size: .66rem; font-weight: 800; white-space: nowrap; color: #fff; background: linear-gradient(120deg, #1b36c4, #5a1fc0); pointer-events: none; }
 .qc-orb-close { position: absolute; top: -7px; inset-inline-start: -7px; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--line); background: var(--s3); } .qc-orb-close svg { width: 12px; height: 12px; }
 
-@media (prefers-reduced-motion: reduce) { .qc *, .qc *::before, .qc-launch::after { animation: none !important; transition: none !important; } }
+@media (prefers-reduced-motion: reduce) { .qc *, .qc *::before { animation: none !important; transition: none !important; } }
 @media print { .qc, .qc-launch { display: none !important; } }
 @media (pointer: coarse) { .qc-mini { width: 32px; height: 32px; } .qc-tool { width: 34px; height: 34px; } }

@@ -1,9 +1,8 @@
 /* Employee Work Status: royal blue to navy with electric blue, violet and cyan. Bidding, costing, follow-ups and productivity each have their own form. */
 .wk { --d1: #1d4ed8; --d2: #7c3aed; --wk-bid: #1d4ed8; --wk-cost: #7c3aed; --wk-fu: #0891b2; --wk-done: #0f766e; }
 .mode-dark .wk { --d1: #7ea6ff; --d2: #b79bff; --wk-bid: #7ea6ff; --wk-cost: #b79bff; --wk-fu: #45d3ec; --wk-done: #3ddba4; }
-.wk-hero { position: relative; isolation: isolate; overflow: hidden; border-radius: 28px; color: #fff; background: radial-gradient(52% 130% at 96% 0%, rgba(124, 58, 237, 0.75), transparent 64%), radial-gradient(46% 120% at 58% 118%, rgba(6, 182, 212, 0.55), transparent 66%), linear-gradient(112deg, #071a4d 0%, #10349c 48%, #1d4ed8 100%); }
+.wk-hero { position: relative; isolation: isolate; overflow: hidden; border-radius: var(--radius); color: #fff; background: var(--hero-bg); }
 .wk-hero.slim { border-radius: 24px; }
-.wk-hero::before { content: ""; position: absolute; inset: 0; z-index: -1; background-image: linear-gradient(rgba(255, 255, 255, 0.07) 1px, transparent 1px), linear-gradient(90deg, rgba(255, 255, 255, 0.07) 1px, transparent 1px); background-size: 34px 34px; mask-image: linear-gradient(100deg, transparent 35%, #000); -webkit-mask-image: linear-gradient(100deg, transparent 35%, #000); }
 .wk-glass { background: rgba(6, 20, 66, 0.42); border: 1px solid rgba(255, 255, 255, 0.18); border-radius: 18px; }
 button.wk-glass { transition: background 0.2s, border-color 0.2s, transform 0.2s; }
 button.wk-glass:hover { background: rgba(6, 20, 66, 0.62); border-color: rgba(125, 211, 252, 0.8); transform: translateY(-2px); }
