@@ -35,14 +35,14 @@ export const CHOICES = {
   panel: [["glass", "Glass"], ["solid", "Solid"]],
 } as const;
 export const ARTS: Record<Portal, [string, string][]> = {
-  console: [["core", "Control core"], ["globe", "Network globe"], ["layers", "Platform layers"]],
+  console: [["tiles", "SampBidx tiles"], ["core", "Control core"], ["globe", "Network globe"], ["layers", "Platform layers"]],
   app: [["film", "SampBidx film"], ["board", "Bid board"], ["city", "Market city"], ["route", "Bid journey"]],
 };
 
 export interface AuthLook { colorMode: "light" | "dark" | "system"; palette: string; background: string; gradient: string; art: string; motion: string; side: string; panel: string }
 export const DEFAULT_LOOK: Record<Portal, AuthLook> = {
-  console: { colorMode: "system", palette: "royal", background: "scene", gradient: "vivid", art: "core", motion: "full", side: "right", panel: "glass" },
-  app: { colorMode: "system", palette: "ink", background: "scene", gradient: "vivid", art: "film", motion: "full", side: "left", panel: "solid" },
+  console: { colorMode: "system", palette: "royal", background: "scene", gradient: "vivid", art: "tiles", motion: "full", side: "right", panel: "solid" },
+  app: { colorMode: "system", palette: "royal", background: "scene", gradient: "vivid", art: "film", motion: "full", side: "left", panel: "solid" },
 };
 const KEY: Record<Portal, string> = { console: "sbx-auth-look-console", app: "sbx-auth-look-app" };
 

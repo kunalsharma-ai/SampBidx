@@ -229,8 +229,7 @@ export function Empty({ icon, title, text, action }: { icon?: ReactNode; title: 
   return (
     <div className="flex flex-col items-center justify-center gap-2.5 px-5 py-9 text-center">
       <motion.div initial={{ scale: 0.7, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ type: "spring", stiffness: 200, damping: 18 }} className="floaty relative" aria-hidden>
-        <Prop name={home ? "empty" : sec.prop} size={56} />
-        {icon && <span className="absolute -bottom-1 -end-1 grid size-9 place-items-center rounded-full border bg-(--surface-solid) text-(--accent) shadow-sm [&_svg]:size-4">{icon}</span>}
+        {icon ? <span className="pic size-14 [&_svg]:size-6!">{icon}</span> : <Prop name={home ? "empty" : sec.prop} size={56} />}
       </motion.div>
       <div className="mt-1 text-base font-bold">{title}</div>
       {text && <p className="max-w-sm text-sm muted">{text}</p>}

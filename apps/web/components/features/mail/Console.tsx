@@ -49,7 +49,6 @@ export function ConsoleEmail() {
       <PageHeader title="Email platform" subtitle="Turn the email module on or off, decide which plans include it, set platform limits and run the platform's own SMTP connection. Client passwords and email content stay private to each client." />
 
       <section className="card relative overflow-hidden p-5">
-        <div className="absolute -end-10 -top-10 size-40 rounded-full bg-(--accent) opacity-20 blur-3xl" />
         <div className="mb-1 flex flex-wrap items-center gap-2"><ServerCog className="size-5 text-(--accent)" /><h3 className="flex-1 font-bold">SMTP connection of the platform</h3>{live ? <ConnectionStatus c={{ status: live.status, active: pc?.active ?? true }} /> : <ConnectionStatus c={null} />}</div>
         <p className="mb-4 max-w-3xl text-xs muted">Sends every invitation to a new primary Super Admin, Console sign-in and password emails and answers to requests for new organisations. When allowed below, it also sends clients&apos; account emails while their own SMTP is not working.</p>
         {live ? (

@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "rea
 import { useRouter } from "next/navigation";
 import QRCode from "qrcode";
 import { motion } from "motion/react";
-import { ArrowLeft, ArrowRight, KeyRound, LogOut, MailCheck, ShieldCheck, UserRound } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, KeyRound, LogOut, MailCheck, ShieldCheck, UserRound } from "lucide-react";
 import { EXT_SIDE_LABEL, type ExtSide } from "@sampbidx/core";
 import { Logo } from "@/components/brand/Logo";
 import { AuthButton, AuthField, useAwake } from "@/components/auth/fields";
@@ -36,8 +36,7 @@ export function Gate({ side, slug, children, title, text }: { side: ExtSide; slu
       <header className="flex flex-wrap items-center justify-between gap-3"><div className="flex min-w-0 items-center gap-3"><span className="xp-logo"><Logo height={28} /></span>{b && <><span aria-hidden className="h-8 w-px bg-white/30" /><Mark name={b.company.name} logo={b.company.logoUrl} /></>}</div><PublicLanguagePicker className="rounded-xl border border-white/30 bg-transparent px-2.5 py-2 text-sm font-semibold text-white outline-none [&_option]:text-black" /></header>
       <main className="grid flex-1 items-center gap-10 py-8 lg:grid-cols-[1.1fr_0.9fr]">
         <div className="hidden min-w-0 text-white lg:block"><motion.p initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} className="text-sm font-bold text-white/85">{EXT_SIDE_LABEL[side]}</motion.p><motion.h2 initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.06 }} className="mt-2 max-w-xl text-4xl font-extrabold leading-[1.1] tracking-tight text-balance xl:text-5xl">{w[0]}</motion.h2><motion.p initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.12 }} className="mt-4 max-w-lg text-lg text-white/90">{w[1]}</motion.p>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={`/art/hero-${side === "CLIENT" ? "client" : "vendor"}.webp`} width={1120} height={900} alt="" fetchPriority="high" className="xp-pic mt-2 h-auto w-full max-w-lg" /></div>
+          <ul className="mt-8 grid max-w-md gap-3 border-t border-white/20 pt-6">{w[2].map((x) => <li key={x} className="flex items-center gap-3 font-semibold"><span aria-hidden className="grid size-7 shrink-0 place-items-center rounded-lg bg-white/15"><Check className="size-4" /></span>{x}</li>)}</ul></div>
         <motion.section initial={{ opacity: 0, y: 24, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ type: "spring", stiffness: 220, damping: 26 }} className="xp-card mx-auto">
           {b && <div className="mb-6 flex items-center gap-3 rounded-2xl bg-(--surface-2) p-3"><Mark name={b.company.name} logo={b.company.logoUrl} /><div className="min-w-0"><p className="break-words font-extrabold leading-tight" data-no-translate>{b.company.name}</p><p className="mt-0.5 break-words text-xs muted"><span>{b.sideLabel}</span> <span>of</span> <span data-no-translate>{b.host.name}</span></p></div></div>}
           <h1 className="text-2xl font-extrabold tracking-tight">{title}</h1>{text && <div className="mt-1.5 text-sm muted">{text}</div>}<div className="mt-6">{children}</div>

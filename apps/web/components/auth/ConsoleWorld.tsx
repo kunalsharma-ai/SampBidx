@@ -57,6 +57,7 @@ function Layers() {
 }
 
 export function ConsoleArt({ art }: { art: string }) {
+  if (art === "tiles") return <ul className="cc-list">{TAGS.map(([icon, t]) => <li key={t}><span>{icon}</span>{t}</li>)}</ul>;
   return (
     <div className="cc-art" aria-hidden>
       <div className="cc-stage par" data-depth="1">{art === "globe" ? <Globe /> : art === "layers" ? <Layers /> : <Core />}</div>

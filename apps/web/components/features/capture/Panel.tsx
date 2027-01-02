@@ -56,7 +56,7 @@ export default function Panel({ may, home, settings: s }: { may: { record: boole
     </div>
   );
 }
-const Group = ({ name, list }: { name: string; list: Entry[] }) => <section aria-label={name}><h3 className="mb-2 text-xs font-extrabold uppercase tracking-wide muted">{name}</h3><Tiles list={list} /></section>;
+const Group = ({ name, list }: { name: string; list: Entry[] }) => <section aria-label={name}><h3 className="mb-2 text-sm font-semibold muted">{name}</h3><Tiles list={list} /></section>;
 function Tiles({ list, small }: { list: Entry[]; small?: boolean }) {
   return <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,13.5rem),1fr))] gap-2">{list.map((e) => <li key={e.name}><button type="button" onClick={e.run} disabled={!!e.off} title={e.off ?? (e.keys ? `${e.name} · ${e.keys}` : undefined)} className={cx("cap-tile", small && "is-small")} style={{ "--pick": e.tone } as React.CSSProperties}><span aria-hidden className="pick-solid cap-tile-sign"><e.icon className="size-[18px]" /></span><span className="min-w-0 flex-1"><span className="flex flex-wrap items-center gap-x-1.5 font-bold leading-tight">{e.name}</span><span className="mt-0.5 block text-xs muted">{e.off ?? e.text}</span>{e.keys && !e.off && <span className="mt-1 block max-sm:hidden"><Tip>{e.keys}</Tip></span>}</span></button></li>)}</ul>;
 }
@@ -68,7 +68,7 @@ function Recent({ home }: { home: string }) {
   const saved = (data?.captures ?? []).filter((c) => !here.some((h) => h.id === c.id));
   return (
     <section aria-label="Recent Captures">
-      <div className="mb-2 flex items-center justify-between gap-2"><h3 className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wide muted"><Radio aria-hidden className="size-3.5" />Recent Captures</h3></div>
+      <div className="mb-2 flex items-center justify-between gap-2"><h3 className="flex items-center gap-1.5 text-sm font-semibold muted"><Radio aria-hidden className="size-3.5" />Recent Captures</h3></div>
       {here.length + saved.length > 0 ? <ul className="cap-recent scroll-thin">{here.map((k) => <li key={k.id}><button type="button" onClick={() => void openKept(k)} title={k.name} aria-label={`Open ${k.name}`}><Face src={k.thumb} video={k.kind === "VIDEO"} /><span className="cap-only">{k.kind === "VIDEO" && !k.done ? "Interrupted" : "Not saved"}</span></button></li>)}{saved.map((c) => <li key={c.id}><Link href={`${home}?open=${c.id}`} onClick={() => setHub({ panel: false })} title={`${c.name} · ${timeAgo(c.createdAt)}`} aria-label={`Open ${c.name}`}><Face src={`/api/captures/${c.id}/thumb`} video={c.kind === "VIDEO"} /></Link></li>)}</ul> : <p className="text-sm muted">Your screenshots and recordings appear here.</p>}
       <Link href={home} onClick={() => setHub({ panel: false })} className="cap-tile mt-3" style={{ "--pick": "#1d4ed8" } as React.CSSProperties}><span aria-hidden className="pick-solid cap-tile-sign"><History className="size-[18px]" /></span><span className="flex-1"><span className="block font-bold">Capture History</span><span className="block text-xs muted">Search, sort, share and organise everything</span></span><ArrowRight aria-hidden className="size-4 rtl:rotate-180" /></Link>
     </section>

@@ -98,12 +98,13 @@ body { margin: 0; -webkit-font-smoothing: antialiased; text-rendering: optimizeL
 /* Surfaces */
 .card { background: var(--surface-solid); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); }
 .muted { color: var(--muted); }
-.accent-text { background: linear-gradient(90deg, var(--accent), var(--accent-2)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.accent-text { color: var(--accent); }
 
 
 /* The head of a page or a dashboard: one colour, and the tiles of the SampBidx brand along its end. --hero comes from the role, a theme or an event. */
+:root { --tiles: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='480' height='240' fill='%23fff'%3E%3Cpath opacity='.05' d='M0 120h48v48H0zM96 24h48v48H96zM144 168h48v48h-48zM192 72h48v48h-48zM240 120h48v48h-48zM288 24h48v48h-48z'/%3E%3Cpath opacity='.08' d='M192 24h48v48h-48zM240 168h48v48h-48zM336 72h48v48h-48zM336 168h48v48h-48zM384 24h48v48h-48zM432 120h48v48h-48z'/%3E%3Cpath opacity='.13' d='M288 72h48v48h-48zM384 120h48v48h-48zM432 24h48v48h-48zM432 168h48v48h-48z'/%3E%3C/svg%3E"); }
 .ws { --hero: #1f3fc4; --hero-2: color-mix(in oklab, var(--hero) 82%, #0a1030); --ink1: var(--hero); --ink2: var(--hero-2); --glow: #a9c1ff; --glow2: #8fe3f2;
-  --tiles: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='480' height='240' fill='%23fff'%3E%3Cpath opacity='.05' d='M0 120h48v48H0zM96 24h48v48H96zM144 168h48v48h-48zM192 72h48v48h-48zM240 120h48v48h-48zM288 24h48v48h-48z'/%3E%3Cpath opacity='.08' d='M192 24h48v48h-48zM240 168h48v48h-48zM336 72h48v48h-48zM336 168h48v48h-48zM384 24h48v48h-48zM432 120h48v48h-48z'/%3E%3Cpath opacity='.13' d='M288 72h48v48h-48zM384 120h48v48h-48zM432 24h48v48h-48zM432 168h48v48h-48z'/%3E%3C/svg%3E"); --hero-bg: var(--tiles) right -1px top -24px / 480px 240px repeat-y, var(--hero); }
+  --hero-bg: var(--tiles) right -1px top -24px / 480px 240px repeat-y, var(--hero); }
 [dir="rtl"] .ws { --hero-bg: var(--tiles) left -1px top -24px / 480px 240px repeat-y, var(--hero); }
 
 
@@ -146,8 +147,8 @@ body { margin: 0; -webkit-font-smoothing: antialiased; text-rendering: optimizeL
   textarea.inp { line-height: 1.55; }
   .inp-cell { min-height: 2.25rem; padding: 0.35rem 0.6rem; font-size: 0.85rem; border-radius: 10px; }
   /* The part of the page around one field: its sign lights up while somebody works in it. */
-  .fld-ic { display: inline-grid; place-items: center; flex: none; width: 1.3rem; height: 1.3rem; border-radius: 0.42rem; background: color-mix(in oklab, var(--sec, var(--pick)) 14%, transparent); color: color-mix(in oklab, var(--sec, var(--pick)) 74%, var(--text)); transition: background-color .18s, color .18s, transform .18s; }
-  .fld:focus-within .fld-ic { background: color-mix(in oklab, var(--sec, var(--pick)) 88%, #0f172a); color: #ffffff; transform: scale(1.08); }
+  .fld-ic { display: inline-grid; place-items: center; flex: none; width: 1.1rem; height: 1.1rem; color: var(--muted); transition: color .18s; }
+  .fld:focus-within .fld-ic { color: var(--accent); }
   .fld-must { color: var(--bad); font-weight: 800; line-height: 1; }
   .fld-opt { border-radius: 999px; background: var(--surface-2); color: var(--muted); padding: 0.05rem 0.45rem; font-size: 0.66rem; font-weight: 600; }
   /* Inside a labelled field the label carries the sign already. */
@@ -159,7 +160,7 @@ body { margin: 0; -webkit-font-smoothing: antialiased; text-rendering: optimizeL
   .form-sec-head { background: color-mix(in oklab, var(--surface-2) 55%, transparent); border-bottom: 1px solid var(--border); }
   .modal-head { background: var(--surface-solid); border-bottom: 1px solid var(--border); }
   .modal-foot { background: color-mix(in oklab, var(--surface-2) 60%, transparent); }
-  .drop { border: 2px dashed color-mix(in oklab, var(--pick) 42%, transparent); border-radius: 20px; background: radial-gradient(120% 120% at 50% 0%, color-mix(in oklab, var(--pick) 9%, transparent), transparent 70%); transition: border-color .18s, background-color .18s, transform .18s; }
+  .drop { border: 2px dashed color-mix(in oklab, var(--pick) 42%, transparent); transition: border-color .18s, background-color .18s, transform .18s; background: color-mix(in oklab, var(--pick) 5%, transparent); border-radius: 16px; }
   .drop:hover:not(:disabled), .drop[data-over] { border-color: var(--pick); background-color: color-mix(in oklab, var(--pick) 7%, transparent); }
   .drop[data-over] { transform: scale(1.01); }
   .drop-ic { transition: transform .25s; } .drop:hover:not(:disabled) .drop-ic { transform: translateY(-4px); }
@@ -265,6 +266,7 @@ select.inp { appearance: none; background-image: linear-gradient(45deg, transpar
 /* Dropdowns over Master Data: each list has a colour of its own (--pick). */
 .pick-tile { background: color-mix(in oklab, var(--pick) 16%, transparent); color: color-mix(in oklab, var(--pick) 72%, var(--text)); }
 .pick-solid { background: var(--pick); color: #ffffff; }
+.form-sec-head .pick-solid.pick-solid { background: color-mix(in srgb, var(--accent) 11%, var(--surface-solid)); color: var(--accent); box-shadow: none; }
 .mode-dark .pick-solid { background: color-mix(in oklab, var(--pick) 54%, #0f172a); }
 .pick-head { background: color-mix(in oklab, var(--pick) 10%, transparent); color: color-mix(in oklab, var(--pick) 60%, var(--text)); }
 .pick-add { background: color-mix(in oklab, var(--pick) 12%, transparent); color: color-mix(in oklab, var(--pick) 60%, var(--text)); }
@@ -426,7 +428,7 @@ a.side-entry:hover { background: var(--side-line); color: var(--side-ink); }
 .arr-step:hover:not([aria-disabled]) { background: color-mix(in srgb, var(--c1) 30%, transparent); color: var(--side-ink); } .arr-step[aria-disabled] { opacity: .3; cursor: default; }
 .arr-btn { display: flex; align-items: center; justify-content: center; gap: .4rem; min-height: 38px; border-radius: 11px; border: 1px solid color-mix(in srgb, var(--side-ink) 18%, transparent); font-size: .84rem; font-weight: 700; color: var(--side-ink); transition: background .18s, opacity .18s; }
 .arr-btn:hover:not(:disabled) { background: color-mix(in srgb, var(--side-ink) 10%, transparent); } .arr-btn:disabled { opacity: .45; }
-.arr-btn.arr-main { border: 0; color: var(--head-ink); background: linear-gradient(110deg, var(--c1), color-mix(in srgb, var(--c2) 58%, #fff)); }
+.arr-btn.arr-main { border: 0; background: var(--accent); color: var(--accent-ink); }
 .side-touch .arr-grip { width: 40px; } .side-touch .arr-step { width: 38px; height: 42px; } .side-touch .arr-btn, .side-touch .arr-tabs button { min-height: 46px; }
 .side-scroll { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--side-ink) 18%, transparent) transparent; }
 .scroll-none { scrollbar-width: none; }

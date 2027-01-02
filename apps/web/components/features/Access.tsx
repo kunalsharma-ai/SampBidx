@@ -18,7 +18,7 @@ export function FieldRulesEditor({ rules, onChange, floor }: { rules: Record<str
     <div className="grid grid-cols-1 gap-x-6 gap-y-1 md:grid-cols-2">
       {["personal", "professional", "account", "consent"].map((g) => (
         <div key={g} className="mb-3">
-          <div className="mb-1 text-xs font-bold uppercase tracking-wider muted">{GROUP_LABEL[g]}</div>
+          <div className="mb-1 text-sm font-semibold muted">{GROUP_LABEL[g]}</div>
           {REGISTRATION_FIELDS.filter((f) => f.group === g).map((f) => (
             <div key={f.key} className="flex items-center justify-between gap-2 border-b py-1.5 text-sm last:border-0">
               <span className="truncate">{f.label}{floor && floor[f.key] !== rules[f.key] && <span className="ms-1 text-[10px] font-bold text-(--accent)">changed</span>}</span>

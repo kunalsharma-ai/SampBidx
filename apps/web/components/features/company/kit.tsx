@@ -58,7 +58,7 @@ export function CoPage({ icon: Icon, title, text, actions, children }: { icon: L
   return (
     <div className="co space-y-5">
       <header className="co-hero px-5 py-6 sm:px-8 sm:py-7">
-        <span className="co-orb -end-10 -top-16 size-56 bg-[#22c8e6]" /><span className="co-orb end-52 top-20 size-40 bg-[#7c4dff]" style={{ animationDelay: "-6s" }} />
+        
         <div className="flex flex-wrap items-center gap-x-5 gap-y-4">
           <motion.span initial={{ scale: 0.6, rotate: -12, opacity: 0 }} animate={{ scale: 1, rotate: 0, opacity: 1 }} transition={{ type: "spring", stiffness: 220, damping: 16 }} className="co-glass grid size-14 shrink-0 place-items-center"><Icon className="size-7" /></motion.span>
           <div className="min-w-0 flex-1 basis-48"><h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">{title}</h1><p className="mt-1 max-w-3xl text-sm muted">{text}</p></div>
@@ -109,13 +109,13 @@ export function MeterRow({ m }: { m: Meter }) {
 export const Fact = ({ label, children, className }: { label: string; children: ReactNode; className?: string }) => <div className={cx("min-w-0", className)}><dt className="text-xs muted">{label}</dt><dd className="mt-0.5 text-sm font-semibold break-words">{children}</dd></div>;
 export const None = ({ children = "Not filled in" }: { children?: string }) => <span className="font-normal muted">{children}</span>;
 export const Num = ({ value, className }: { value: number; className?: string }) => <AnimatedNumber value={value} className={cx("tabular-nums", className)} />;
-export const Note = ({ tone = TONE.warn, icon: Icon = AlertTriangle, children, action }: { tone?: string; icon?: LucideIcon; children: ReactNode; action?: ReactNode }) => <div className="co-card co-tint co-edge flex flex-wrap items-center gap-3 py-3 pe-4 ps-5 text-sm" style={{ "--tone": tone } as React.CSSProperties}><Icon className="size-5 shrink-0" style={{ color: tone }} /><div className="min-w-0 flex-1 basis-56">{children}</div>{action}</div>;
+export const Note = ({ tone = TONE.warn, icon: Icon = AlertTriangle, children, action }: { tone?: string; icon?: LucideIcon; children: ReactNode; action?: ReactNode }) => <div className="co-card co-tint flex flex-wrap items-center gap-3 py-3 pe-4 ps-5 text-sm" style={{ "--tone": tone } as React.CSSProperties}><Icon className="size-5 shrink-0" style={{ color: tone }} /><div className="min-w-0 flex-1 basis-56">{children}</div>{action}</div>;
 
 /** The logo on a white plate, or the first letters of the name. */
 export function CompanyLogo({ p, size = 84 }: { p: Pick<Profile, "logoUrl" | "name" | "displayName">; size?: number }) {
   const name = p.displayName || p.name;
   // eslint-disable-next-line @next/next/no-img-element
-  return <span className="grid shrink-0 place-items-center overflow-hidden rounded-2xl bg-[#fff] p-2 shadow-xl ring-1 ring-white/40" style={{ width: size, height: size }}>{p.logoUrl ? <img src={p.logoUrl} alt={name} className="max-h-full max-w-full object-contain" /> : <span className="bg-[linear-gradient(135deg,#2f5bff,#7c4dff)] bg-clip-text font-black text-transparent" style={{ fontSize: size * 0.36 }} data-no-translate>{name.split(/\s+/).slice(0, 2).map((w) => w[0]).join("").toUpperCase()}</span>}</span>;
+  return <span className="grid shrink-0 place-items-center overflow-hidden rounded-2xl bg-[#fff] p-2 shadow-xl ring-1 ring-white/40" style={{ width: size, height: size }}>{p.logoUrl ? <img src={p.logoUrl} alt={name} className="max-h-full max-w-full object-contain" /> : <span className="font-black text-[#1f3fc4]" style={{ fontSize: size * 0.36 }} data-no-translate>{name.split(/\s+/).slice(0, 2).map((w) => w[0]).join("").toUpperCase()}</span>}</span>;
 }
 /** A small town whose windows light up. Decoration only. */
 export function Skyline({ className }: { className?: string }) {

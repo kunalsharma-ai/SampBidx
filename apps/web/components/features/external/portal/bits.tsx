@@ -29,15 +29,13 @@ export function Tiles({ items }: { items: Tile[] }) {
   return <motion.div className="grid grid-cols-2 gap-3 min-[560px]:grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))] sm:gap-4" initial="hidden" animate="show" variants={{ hidden: {}, show: { transition: { staggerChildren: 0.04 } } }}>{items.map((t) => { const inner = <><span className="relative flex items-center justify-between gap-2"><span aria-hidden className="xp-tile-ic"><t.icon className="size-5" /></span>{t.loud && t.value > 0 && <span aria-hidden className="size-2.5 rounded-full bg-(--tone) motion-safe:animate-pulse" />}</span><span className="relative mt-4 block text-3xl font-extrabold leading-none tabular-nums"><AnimatedNumber value={t.value} /></span><span className="relative mt-2 block text-[0.8rem] font-semibold leading-snug muted">{t.label}</span></>, style = { "--tone": t.tone } as CSSProperties; return <motion.div key={t.label} className="min-w-0" variants={{ hidden: { opacity: 0, y: 16 }, show: { opacity: 1, y: 0 } }}>{t.href !== undefined ? <Link href={path + t.href} className="xp-tile h-full" style={style}>{inner}</Link> : <div className="xp-tile h-full" style={style}>{inner}</div>}</motion.div>; })}</motion.div>;
 }
 
-/** Greeting with the identity of the company and the picture of the workspace. */
+/** Greeting with the identity of the company. */
 export function Hello({ text, children }: { text: ReactNode; children?: ReactNode }) {
-  const { me, side } = usePortal(), h = new Date().getHours(), hi = h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
+  const { me } = usePortal(), h = new Date().getHours(), hi = h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
   return (
-    <section className="xp-hello grid items-center gap-x-6 lg:grid-cols-[1.35fr_0.65fr]">
+    <section className="xp-hello">
       <div className="min-w-0 p-6 sm:p-9"><motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} className="flex items-center gap-3"><Mark name={me.company.name} logo={me.company.logoUrl} className="!size-12" /><div className="min-w-0"><p className="break-words font-extrabold leading-tight" data-no-translate>{me.company.name}</p><p className="text-xs text-white/85"><span>Workspace</span> <span data-no-translate>{me.workspace.code}</span></p></div></motion.div>
         <motion.h1 initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.07 }} className="mt-6 break-words text-3xl font-extrabold leading-tight tracking-tight sm:text-4xl" suppressHydrationWarning><span>{hi}</span>, <span data-no-translate>{me.name.split(" ")[0]}</span></motion.h1><motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.13 }} className="mt-2 max-w-xl text-white/90">{text}</motion.div>{children && <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.19 }} className="mt-6 flex flex-wrap gap-3">{children}</motion.div>}</div>
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={`/art/hero-${side === "CLIENT" ? "client" : "vendor"}.webp`} alt="" width={1120} height={900} className="xp-pic hidden h-auto w-full max-w-[22rem] justify-self-center lg:block" />
     </section>
   );
 }

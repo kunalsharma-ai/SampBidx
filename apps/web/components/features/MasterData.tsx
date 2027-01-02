@@ -43,7 +43,7 @@ function Lists() {
       <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-5 lg:grid-cols-[280px_minmax(0,1fr)]">
         <nav aria-label="Lists" className="card scroll-thin flex gap-1 overflow-x-auto p-2 lg:flex-col lg:overflow-visible">{groups.map((g) => (
           <div key={g.title} className="contents lg:block lg:space-y-0.5 lg:pb-2">
-            <div className="hidden items-center gap-2 px-3 pb-1 pt-2 text-[0.7rem] font-bold uppercase tracking-wide muted lg:flex"><g.icon className="size-3.5 shrink-0" /><span>{g.title}</span></div>
+            <div className="hidden items-center gap-2 px-3 pb-1 pt-2 text-xs font-semibold muted lg:flex"><g.icon className="size-3.5 shrink-0" /><span>{g.title}</span></div>
             {g.lists.map((l) => { const { Icon, tone } = masterLook(l.key); const on = l.key === cur.key; return (
               <button key={l.key} aria-current={on} onClick={() => open(l.key)} style={{ "--pick": tone } as React.CSSProperties} className={cx("flex shrink-0 items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-start text-sm font-semibold transition lg:w-full", on ? "pick-add" : "hover:bg-(--surface-2)")}>
                 <span aria-hidden className={cx("grid size-7 shrink-0 place-items-center rounded-lg", on ? "pick-solid" : "pick-tile")}><Icon className="size-4" /></span><span className="whitespace-nowrap lg:min-w-0 lg:flex-1 lg:whitespace-normal lg:leading-tight">{l.label}</span><span className="shrink-0 text-xs tabular-nums muted">{l.total.toLocaleString(numLocale())}</span>

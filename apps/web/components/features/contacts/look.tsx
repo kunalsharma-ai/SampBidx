@@ -6,7 +6,7 @@ import { tint } from "../clients/bits";
 
 /** Royal blue, electric blue, navy, violet and cyan: the colours of everything about people at a client. */
 export const BLUES = { navy: "#0b1f4d", royal: "#2f55d4", electric: "#0a6cff", violet: "#7c3aed", cyan: "#0891b2" };
-export const HEAD = `linear-gradient(120deg, ${BLUES.navy}, ${BLUES.royal} 55%, ${BLUES.violet})`;
+export const HEAD = "var(--hero-bg)";
 export const CATEGORY_ICON: Record<ContactCategory, LucideIcon> = { PRIMARY: Star, CONTACT: UserRound, CC: Copy, REPRESENTATIVE: BadgeCheck };
 export const categoryOf = (k?: string | null) => CONTACT_CATEGORIES.find((c) => c.key === k) ?? CONTACT_CATEGORIES[1];
 

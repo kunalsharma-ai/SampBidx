@@ -1,7 +1,4 @@
-/* Employee Productivity & Performance: plum to copper with gold for results. Shares its forms with Employee Work Status (work.css). */
-.wk.ep { --d1: #8a1c5a; --d2: #b4541a; --ep-ext: #2b7a8c; --ep-own: #b4541a; --ep-gold: #d99a1c; }
-.mode-dark .wk.ep { --d1: #f29ac6; --d2: #f5ae7c; --ep-ext: #67c7da; --ep-own: #f5ae7c; --ep-gold: #f3c04f; }
-.wk.ep .wk-glass { background: rgba(43, 10, 51, 0.45); }
-.wk.ep button.wk-glass:hover { background: rgba(43, 10, 51, 0.68); border-color: rgba(255, 213, 138, 0.85); }
-.wk.ep .wk-card::before { background: linear-gradient(120deg, color-mix(in oklab, var(--tone) 18%, transparent), color-mix(in oklab, var(--ep-gold) 14%, transparent) 60%, transparent); }
+/* Employee Productivity & Performance: the colour of the role, gold for results. Shares its forms with Employee Work Status (work.css). */
+.wk.ep { --d1: var(--accent); --d2: var(--accent-2); --ep-ext: #2b7a8c; --ep-own: #b4541a; --ep-gold: #d99a1c; }
+.mode-dark .wk.ep { --d1: var(--accent); --d2: var(--accent-2); --ep-ext: #67c7da; --ep-own: #f5ae7c; --ep-gold: #f3c04f; }
 .wk.ep .ep-tight :is(th, td) { padding-inline: 0.6rem; }

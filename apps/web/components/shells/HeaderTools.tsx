@@ -215,7 +215,7 @@ export function NotificationBell({ level }: { level: Level }) {
                 <button onClick={() => open(n, close)} className={cx("flex w-full gap-3 rounded-lg px-2 py-2 text-start transition hover:bg-(--surface-2)", !n.readAt && "bg-(--surface-2)/60")}>
                   <span className={cx("mt-1.5 size-2 shrink-0 rounded-full", n.readAt ? "bg-transparent" : "bg-(--accent)")} />{typeof n.params.from === "string" && <Avatar find name={n.params.from} size={32} className="mt-0.5" />}{noteApp(n) && <AppMark app={noteApp(n)!} size={32} className="mt-0.5" />}
                   <span className="min-w-0 flex-1">
-                    <span className="block text-[0.7rem] font-bold uppercase tracking-wide muted">{t(`cat.${n.category}`)}</span>
+                    <span className="block text-xs font-semibold muted">{t(`cat.${n.category}`)}</span>
                     <span className={cx("block leading-snug", !n.readAt && "font-semibold")}>{t(`n.${n.type}`, n.params)}</span>
                     {(n.type === "announcement" || n.type === "subscription.notice") && typeof n.params.body === "string" && <span className="mt-0.5 block text-xs muted">{n.params.body}</span>}
                     <span className="text-[0.7rem] muted">{timeAgo(n.createdAt)}</span>

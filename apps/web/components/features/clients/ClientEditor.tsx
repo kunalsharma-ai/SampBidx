@@ -195,7 +195,7 @@ function Preview({ f, person, percent, logo }: { f: Values; person?: Person; per
   const line = (Icon: typeof Mail, v: string | null | undefined, text: string) => <div className={cx("flex items-center gap-2.5 text-sm", !v?.trim() && "opacity-55")}><Icon className="size-4 shrink-0" />{v?.trim() ? <span className="min-w-0 truncate" data-no-translate>{v}</span> : <span>{text}</span>}</div>;
   return (
     <aside className="xl:sticky xl:top-24" aria-label="Preview">
-      <motion.div layout className="relative overflow-hidden rounded-(--radius) p-6 text-white shadow-2xl" style={{ background: `linear-gradient(150deg, ${a}, ${b})`, transition: "background .4s" }}>
+      <motion.div layout className="relative overflow-hidden rounded-(--radius) p-6 text-white" style={{ background: `color-mix(in oklab, ${a} 88%, #0b1040)`, transition: "background .4s" }}>
         
         <div className="relative">
           <div className="flex items-start justify-between gap-3">{logo ? <Avatar name={f.name} logo={logo} className="size-14" /> : <span aria-hidden data-no-translate className="grid size-14 place-items-center rounded-2xl bg-white/20 text-2xl font-extrabold ring-1 ring-white/40">{f.name.trim()[0]?.toUpperCase() ?? "?"}</span>}<Ring percent={percent} tone="#ffffff" track="rgba(255,255,255,.3)" /></div>

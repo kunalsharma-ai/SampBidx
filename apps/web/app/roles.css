@@ -20,6 +20,7 @@
   --radius: 16px; --radius-sm: 10px; --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 14px 32px -24px #000;
   --hero: color-mix(in oklab, var(--accent) 36%, #0d1338);
 }
+@supports (color: oklch(from red l c h)) { .ws[data-role]:is(.mode-dark, .ws-console:not(.mode-light)) { --hero: oklch(from var(--accent) .37 .13 h); } }
 .ws-app[data-role="super"] { --accent: #2450dc; --accent-2: #4338ca; --accent-3: #0b7f9f; }
 .ws-app.mode-dark[data-role="super"] { --accent: #86a5ff; --accent-2: #a5a0ff; --accent-3: #5fd0e6; --side-solid: #0a0f2c; }
 .ws-app[data-role="admin"] { --accent: #0b6e8c; --accent-2: #2450dc; --accent-3: #a35a00; --side-solid: #072f42; --side-tone: #7fd6ec; }
