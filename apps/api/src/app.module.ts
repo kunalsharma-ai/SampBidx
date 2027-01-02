@@ -106,6 +106,9 @@ import { CatalogueController } from "./catalogue/catalogue.controller";
 import { CatalogueService } from "./catalogue/catalogue.service";
 import { ConsoleCatalogueController } from "./catalogue/console-catalogue.controller";
 import { MasterController, MasterService } from "./master/master";
+import { MasterConsoleController } from "./masterconsole/masterconsole.controller";
+import { MasterConsoleGuard } from "./masterconsole/masterconsole.guard";
+import { MasterConsoleService } from "./masterconsole/masterconsole.service";
 import { BidFormController } from "./bids/bid-form.controller";
 import { BidPricingService } from "./bids/bid-pricing.service";
 import { OnboardingService } from "./onboarding/onboarding.service";
@@ -246,7 +249,7 @@ import { ClientResponses } from "./portal/client-response";
     AuthController, AccountController, SampGuardSsoController, SampGuardEventsController, ConsoleSampGuardController, ConsoleRegistrationsController, InvitationsController, ConsoleController, ConsoleExtrasController, OrganisationController, CompaniesController, ContactsController, RecipientsController, ClientsController, ClientDocumentsController, RfqsController, Bid360Controller, BidsController, DashboardController, MetaController, HealthController,
     NotificationsController, FilesController, SupportController, ConsoleSupportController, ChatController, SmtpController,
     IntegrationHubController, InboundApiController, IntegrationsController, ProjectsController, WebhooksController, OnboardingController, PublicOnboardingController, HubController, HubConnectionsController, OnboardingHooksController,
-    ProcurementController, VendorPortalController, QuotePortalController, QuoteSpaceController, RateCardsController, MasterController, CatalogueController, ConsoleCatalogueController, BidFormController, FxController, OAuthCallbackController, InboxController, EscalationController, BackupController, InsightsController,
+    ProcurementController, VendorPortalController, QuotePortalController, QuoteSpaceController, RateCardsController, MasterConsoleController, MasterController, CatalogueController, ConsoleCatalogueController, BidFormController, FxController, OAuthCallbackController, InboxController, EscalationController, BackupController, InsightsController,
     CalculatorController, QuickNotesController, CapturesController, PublicCapturesController, ConsoleCapturesController, ProcessConfigController, ProcessController, PublicSiteController, ConsoleSiteController, ControlController, CustomFieldsController, BidCostingController, VendorPricingController,
     MailController, MailEventsController, ConsoleEmailController,
     OpsController, CommercialController, InsightController,
@@ -271,6 +274,8 @@ import { ClientResponses } from "./portal/client-response";
     TatService, BiFacts, BiService, VendorDeskService, VendorDeskController, RankingJob, ProjectSyncService, SampConnectService, SampConnectOpenService, PartnersService, PartnersJob, Profile360Facts, Profile360Service, PapersService, Activity360, Alerts360, Portfolio360, Report360,
     HubFacts, HubPages, MoneyService, OwnersService, RankingService, PerformanceNews, PerformanceJobs, SendersService, SendersPage, LogosService,
     DesignService, MailDataService, MailAutomationService, DesignJob, PresenceService, WelcomeService,
+    // The Console controllers again, so that the Master Console reads exactly what the Console pages show
+    MasterConsoleGuard, MasterConsoleService, ConsoleController, ConsoleAccessController, ConsoleSubscriptionsController, ConsoleRegistrationsController, ConsoleSiteController,
     { provide: APP_GUARD, useClass: AuthGuard },
     { provide: APP_GUARD, useClass: OwnershipGuard },
     { provide: APP_INTERCEPTOR, useClass: ControlInterceptor },

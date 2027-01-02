@@ -6096,3 +6096,11 @@ model ExternalAward {
   @@index([workspaceId, status])
   @@index([inviteId])
 }
+
+/// Requests of the Master Samp Console that were already used (src/masterconsole). Kept for about a minute.
+model MasterRequest {
+  jti       String   @id
+  expiresAt DateTime
+
+  @@index([expiresAt])
+}
