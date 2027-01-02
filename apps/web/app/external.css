@@ -67,3 +67,4 @@ button.xw-fig { transition: background 0.2s, transform 0.2s; } button.xw-fig:hov
 @media (max-width: 1023px) { .xp .toast-stack { bottom: 5rem; } }
 @media (prefers-reduced-motion: reduce) { .xp-load i::after { animation: none; } a.xp-tile:hover, .xp-go:hover { transform: none; } }
 @media print { .xp-top, .xp-rail, .xp-dock, .xp-bar { display: none; } }
+@media (max-width: 639.98px) { .xp-hello { background: var(--tiles) right -1px top -12px / 240px 120px no-repeat, var(--deep); } }

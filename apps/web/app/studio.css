@@ -10,8 +10,6 @@
 [data-look="theme"] :is(h1, h2).font-extrabold, [data-look="theme"] h3.font-bold { font-weight: var(--head-weight); }
 [data-look="theme"].app-bg { background: var(--bg); }
 .ws[data-look="theme"][data-look] { --hero: var(--hero-1); }
-[data-look="theme"] .bi { --d1: var(--accent); --d2: var(--accent-2); }
-[data-look="theme"] :is(.desk-bid, .desk-vendor, .desk-pm, .desk-tat) { --d1: var(--accent); --d2: var(--accent-2); }
 [data-look="theme"] .desk-panel { border-radius: var(--radius); }
 
 /* Cards */

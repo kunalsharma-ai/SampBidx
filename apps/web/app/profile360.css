@@ -1,8 +1,6 @@
 /* Client 360 and Vendor 360: royal blue, deep navy, electric blue, violet and a little cyan. Vendors lean to cyan, so the two are never mixed up. */
-.p360 { --d1: #1d4ed8; --d2: #7c3aed; --p-navy: #0b1f5c; --p-electric: #0a6cff; --p-violet: #7c3aed; --p-cyan: #06b6d4; }
-.p360-vendor { --d1: #0369a1; --d2: #4f46e5; --p-navy: #062a4f; --p-electric: #0284c7; --p-violet: #4f46e5; --p-cyan: #14b8a6; }
-.mode-dark .p360 { --d1: #7ea6ff; --d2: #b79bff; }
-.mode-dark .p360-vendor { --d1: #5cc3f2; --d2: #a5b0ff; }
+.p360 { --p-navy: #0b1f5c; --p-electric: #0a6cff; --p-violet: #7c3aed; --p-cyan: #06b6d4; }
+.p360-vendor { --p-navy: #062a4f; --p-electric: #0284c7; --p-violet: #4f46e5; --p-cyan: #14b8a6; }
 
 /* The cover: a room with a floor, light and slowly turning solids. Everything is drawn with CSS, nothing is loaded. */
 .p360-cover { position: relative; isolation: isolate; overflow: hidden; border-radius: 16px; color: #fff; background: var(--tiles) right -1px top -24px / 480px 240px repeat-y, color-mix(in oklab, var(--c1) 86%, #0b1040); }
@@ -39,3 +37,4 @@ button.p360-kpi:hover, button.p360-kpi:focus-visible { --up: -4px; box-shadow: 0
 @media print { .p360-bar { display: none; } }
 @media (prefers-reduced-motion: reduce) { .p360-kpi, .p360-act { transition: none; transform: none; } }
 @media (max-width: 640px) { .p360-cover { border-radius: 16px; } }
+@media (max-width: 639.98px) { .p360-cover { background: var(--tiles) right -1px top -12px / 240px 120px no-repeat, color-mix(in oklab, var(--c1) 86%, #0b1040); } }

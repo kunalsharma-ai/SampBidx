@@ -56,7 +56,7 @@ export function BidDesk({ base }: { base: string }) {
 
   return (
     <div className="desk-bid space-y-6">
-      <header className="bid-stage relative isolate overflow-hidden rounded-[30px] p-5 text-white shadow-[0_30px_60px_-35px_rgba(76,29,149,0.8)] md:p-7">
+      <header className="bid-stage relative isolate overflow-hidden rounded-2xl p-5 text-white md:p-7">
         <Streams />
         <div className="relative max-w-xl"><h1 className="text-3xl font-extrabold tracking-tight md:text-[2.6rem] md:leading-[1.1]">Bid Dashboard</h1><p className="mt-2 max-w-md text-sm leading-relaxed text-white/85">Every bid in one picture, from the first request to the result.</p>
           {s && (s.figures.attention ? <button type="button" onClick={() => show({ metric: "attention", sort: "dueAt", dir: "asc" })} className="mt-4 inline-flex items-center gap-2 rounded-full bg-[#fff] py-1.5 pe-4 ps-2 text-sm font-bold text-[#3b0764] shadow-lg transition hover:scale-[1.03]"><span className="grid size-6 place-items-center rounded-full bg-[#be123c] text-white"><AlertTriangle className="size-3.5" /></span><span className="tabular-nums">{s.figures.attention}</span><span>{s.figures.attention === 1 ? "bid needs attention" : "bids need attention"}</span></button> : <span className="mt-4 inline-flex items-center gap-2 rounded-full bg-white/15 px-4 py-1.5 text-sm font-bold">No bid needs attention right now</span>)}</div>

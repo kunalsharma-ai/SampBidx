@@ -1,6 +1,6 @@
 /* Employee Work Status: royal blue to navy with electric blue, violet and cyan. Bidding, costing, follow-ups and productivity each have their own form. */
-.wk { --d1: #1d4ed8; --d2: #7c3aed; --wk-bid: #1d4ed8; --wk-cost: #7c3aed; --wk-fu: #0891b2; --wk-done: #0f766e; }
-.mode-dark .wk { --d1: #7ea6ff; --d2: #b79bff; --wk-bid: #7ea6ff; --wk-cost: #b79bff; --wk-fu: #45d3ec; --wk-done: #3ddba4; }
+.wk { --wk-bid: #1d4ed8; --wk-cost: #7c3aed; --wk-fu: #0891b2; --wk-done: #0f766e; }
+.mode-dark .wk { --wk-bid: #7ea6ff; --wk-cost: #b79bff; --wk-fu: #45d3ec; --wk-done: #3ddba4; }
 .wk-hero { position: relative; isolation: isolate; overflow: hidden; border-radius: var(--radius); color: #fff; background: var(--hero-bg); }
 .wk-hero.slim { border-radius: 16px; }
 .wk-glass { background: rgba(6, 20, 66, 0.42); border: 1px solid rgba(255, 255, 255, 0.18); border-radius: 16px; }

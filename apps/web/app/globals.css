@@ -106,8 +106,13 @@ body { margin: 0; -webkit-font-smoothing: antialiased; text-rendering: optimizeL
 .ws { --hero: #1f3fc4; --hero-2: color-mix(in oklab, var(--hero) 82%, #0a1030); --ink1: var(--hero); --ink2: var(--hero-2); --glow: #a9c1ff; --glow2: #8fe3f2;
   --hero-bg: var(--tiles) right -1px top -24px / 480px 240px repeat-y, var(--hero); }
 [dir="rtl"] .ws { --hero-bg: var(--tiles) left -1px top -24px / 480px 240px repeat-y, var(--hero); }
+/* On a phone the tiles stay in the corner, so they never lie behind a longer text. */
+@media (max-width: 639.98px) { .ws { --hero-bg: var(--tiles) right -1px top -12px / 240px 120px no-repeat, var(--hero); } [dir="rtl"] .ws { --hero-bg: var(--tiles) left -1px top -12px / 240px 120px no-repeat, var(--hero); } }
 
 
+
+/* Every dashboard takes the colours of the role or the theme. Only charts and states have colours of their own. */
+:is(.ws, .bi, .hub, .desk, .wk, .gd, .p360) { --d1: var(--accent); --d2: var(--accent-2); }
 
 /* Motion helpers */
 @keyframes shimmer { 0% { background-position: -400px 0; } 100% { background-position: 400px 0; } }
@@ -291,14 +296,6 @@ select.inp { appearance: none; background-image: linear-gradient(45deg, transpar
   --v1: #338ced; --v2: #e76624; --v3: #00a888; --v4: #d28e05; --v5: #e24d8b; --v6: #0aac23; --v7: #9887ef; --v8: #eb6263; --v0: #7d7ba3; --win: #00a888; --loss: #eb6263;
   --flow1: #1f4a7d; --flow2: #265f9f; --flow3: #2f77c6; --flow4: #4a93e3; --flow5: #7db3ee; --flow6: #b3d3f7;
 }
-.desk-bid { --d1: #4f46e5; --d2: #a21caf; }
-.desk-vendor { --d1: #0f766e; --d2: #b45309; }
-.desk-pm { --d1: #0369a1; --d2: #0891b2; }
-.desk-tat { --d1: #c2410c; --d2: #be123c; }
-.mode-dark .desk-bid { --d1: #818cf8; --d2: #e879f9; }
-.mode-dark .desk-vendor { --d1: #2dd4bf; --d2: #fbbf24; }
-.mode-dark .desk-pm { --d1: #38bdf8; --d2: #22d3ee; }
-.mode-dark .desk-tat { --d1: #fb923c; --d2: #fb7185; }
 .desk-panel { background: var(--surface-solid); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); }
 @keyframes desk-sweep { to { transform: rotate(360deg); } }
 @keyframes desk-breathe { 0%, 100% { opacity: 1; } 50% { opacity: 0.55; } }
@@ -307,28 +304,6 @@ select.inp { appearance: none; background-image: linear-gradient(45deg, transpar
 .desk-gleam { position: absolute; inset-block: 0; left: 0; width: 34%; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.28), transparent); animation: desk-gleam 6s ease-in-out infinite; pointer-events: none; }
 
 /* Analytics & Business Intelligence: every page has its own two colours and its own ink for the header. */
-.bi-overview { --d1: #3b3fd8; --d2: #0e9bb8; }
-.mode-dark .bi-overview { --d1: #8f97ff; --d2: #4fd3ea; }
-.bi-bids { --d1: #6d28d9; --d2: #2563eb; }
-.mode-dark .bi-bids { --d1: #b794ff; --d2: #7cb0ff; }
-.bi-outcomes { --d1: #0b7a55; --d2: #c2334a; }
-.mode-dark .bi-outcomes { --d1: #3ddba4; --d2: #ff8fa0; }
-.bi-vendors { --d1: #0f766e; --d2: #a16207; }
-.mode-dark .bi-vendors { --d1: #2dd4bf; --d2: #fbbf24; }
-.bi-costing { --d1: #9a5b00; --d2: #0e7490; }
-.mode-dark .bi-costing { --d1: #f5b544; --d2: #5fd4ee; }
-.bi-revenue { --d1: #15803d; --d2: #0369a1; }
-.mode-dark .bi-revenue { --d1: #4ade80; --d2: #56c0ff; }
-.bi-projects { --d1: #0369a1; --d2: #4f46e5; }
-.mode-dark .bi-projects { --d1: #4cc0ff; --d2: #a5a1ff; }
-.bi-tat { --d1: #c2410c; --d2: #9f1239; }
-.mode-dark .bi-tat { --d1: #fb923c; --d2: #fb7185; }
-.bi-people { --d1: #a21caf; --d2: #4f46e5; }
-.mode-dark .bi-people { --d1: #ee7ff5; --d2: #a5a1ff; }
-.bi-clients { --d1: #be185d; --d2: #7c3aed; }
-.mode-dark .bi-clients { --d1: #ff85bb; --d2: #c0a0ff; }
-.bi-reports { --d1: #334155; --d2: #4f46e5; }
-.mode-dark .bi-reports { --d1: #b6c3d6; --d2: #a5a1ff; }
 .bi-tbl th { white-space: normal; letter-spacing: 0.03em; line-height: 1.25; vertical-align: bottom; }
 .bi-tbl th, .bi-tbl td { padding-inline: 0.5rem; }
 .bi-tbl th:first-child, .bi-tbl td:first-child { padding-inline-start: 1.25rem; }
@@ -336,7 +311,7 @@ select.inp { appearance: none; background-image: linear-gradient(45deg, transpar
 .bi-tbl.tight th { font-size: 0.66rem; letter-spacing: 0; }
 .bi-tbl.tight th, .bi-tbl.tight td { padding-inline: 0.3rem; }
 .bi-hero { position: relative; isolation: isolate; overflow: hidden; border-radius: var(--radius); color: #fff; background: var(--hero-bg); }
-.bi-tile { background: color-mix(in srgb, color-mix(in srgb, var(--ink1), var(--ink2)) 72%, rgba(255, 255, 255, 0.25));  border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 18px; }
+.bi-tile { height: 100%; background: rgb(6 14 60 / .26); border: 1px solid rgba(255, 255, 255, 0.16); border-radius: 14px; }
 button.bi-tile:hover { border-color: var(--glow); }
 .bi-spin { animation: desk-sweep 28s linear infinite; transform-origin: center; transform-box: view-box; }
 .bi-spin.slow { animation-duration: 60s; animation-direction: reverse; }
@@ -397,7 +372,7 @@ button.bi-tile:hover { border-color: var(--glow); }
 [dir="rtl"] .side-entry { padding: .28rem .5rem .28rem .55rem; }
 .side-dot { display: grid; place-items: center; width: 26px; height: 22px; flex-shrink: 0; opacity: .82; }
 a.side-entry:hover { background: var(--side-line); color: var(--side-ink); }
-.side-entry[data-active] { color: var(--head-ink); font-weight: 700; } a.side-entry[data-active]:hover { background: none; color: var(--head-ink); } .side-entry[data-active] .side-dot { opacity: 1; }
+.side-entry[data-active] { background: var(--side-ink); color: var(--head-ink); font-weight: 700; } a.side-entry[data-active]:hover { background: var(--side-ink); color: var(--head-ink); } .side-entry[data-active] .side-dot { opacity: 1; }
 .side-mark { position: absolute; inset: 0; z-index: -1; border-radius: 9px; background: var(--side-ink); }
 .side-touch .side-entry { min-height: 46px; font-size: .95rem; }
 .side-touch .side-head > * { min-height: 48px; font-size: 1rem; }
@@ -458,7 +433,6 @@ a.side-entry:hover { background: var(--side-line); color: var(--side-ink); }
 @keyframes pc-up { 0% { transform: scale(0.8); box-shadow: 0 0 0 0 color-mix(in oklab, var(--a) 60%, transparent); } 45% { transform: scale(1.06); } 100% { transform: scale(1); box-shadow: 0 0 0 14px transparent; } }
 .pc-up { animation: pc-up 1.2s ease-out 1; }
 
-.desk-client { --d1: #4338ca; --d2: #0e7490; } .mode-dark .desk-client { --d1: #a5b4fc; --d2: #67e8f9; }
 /* A card that leans a little towards the pointer. */
 .lift { transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.25s; } .lift:hover { transform: perspective(900px) rotateX(2deg) translateY(-4px); box-shadow: 0 26px 44px -30px color-mix(in oklab, var(--tone, var(--d1)) 85%, transparent); }
 

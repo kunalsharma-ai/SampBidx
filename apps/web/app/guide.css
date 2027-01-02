@@ -1,6 +1,6 @@
 /* Workflow & Process Guide: a line map. Deep pine as the ground, signal yellow for the line that is moving. */
-.gd { --d1: #0b6b5d; --d2: #a35a00; --gd-line: #b9c9c5; --gd-go: #0f9f86; --gd-sig: #f2b705; }
-.mode-dark .gd { --d1: #57d6c0; --d2: #ffc94d; --gd-line: #41555a; --gd-go: #2fc3a8; --gd-sig: #ffcf3f; }
+.gd { --gd-line: #b9c9c5; --gd-go: #0f9f86; --gd-sig: #f2b705; }
+.mode-dark .gd { --gd-line: #41555a; --gd-go: #2fc3a8; --gd-sig: #ffcf3f; }
 .gd-hero { position: relative; isolation: isolate; overflow: hidden; border-radius: var(--radius); color: #fff; background: var(--hero-bg); }
 .gd-hero > svg.gd-rails { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; opacity: 0.5; }
 .gd-glass { background: rgba(2, 26, 27, 0.5); border: 1px solid rgba(255, 255, 255, 0.18); border-radius: 16px; }

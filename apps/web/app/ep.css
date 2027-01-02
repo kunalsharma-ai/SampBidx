@@ -1,4 +1,4 @@
 /* Employee Productivity & Performance: the colour of the role, gold for results. Shares its forms with Employee Work Status (work.css). */
-.wk.ep { --d1: var(--accent); --d2: var(--accent-2); --ep-ext: #2b7a8c; --ep-own: #b4541a; --ep-gold: #d99a1c; }
-.mode-dark .wk.ep { --d1: var(--accent); --d2: var(--accent-2); --ep-ext: #67c7da; --ep-own: #f5ae7c; --ep-gold: #f3c04f; }
+.wk.ep { --ep-ext: #2b7a8c; --ep-own: #b4541a; --ep-gold: #d99a1c; }
+.mode-dark .wk.ep { --ep-ext: #67c7da; --ep-own: #f5ae7c; --ep-gold: #f3c04f; }
 .wk.ep .ep-tight :is(th, td) { padding-inline: 0.6rem; }
